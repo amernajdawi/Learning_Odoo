@@ -19,6 +19,7 @@ from backend.api_routers.routers import (
     admin_router,
     payment_router,
     gdpr_router,
+    learning_router,
 )
 from backend.middleware.rate_limit import RateLimitMiddleware
 
@@ -66,3 +67,12 @@ app.include_router(config_router.router)
 app.include_router(admin_router.router)
 app.include_router(payment_router.router)
 app.include_router(gdpr_router.router)
+app.include_router(learning_router.router)
+
+# Ensure Learning tables exist (Ollama Gemma tutor)
+try:
+    from backend.api_routers.routers.learning_router import ensure_learning_tables
+
+    ensure_learning_tables()
+except Exception as exc:  # pragma: no cover - best effort at import time
+    print(f"[LEARNING] Warning: could not ensure learning tables at startup: {exc}")

@@ -7,26 +7,31 @@ services:
     container_name: quiz-backend
     ports:
       - "8000:8000"
+    env_file:
+      - ./quiz_backend/.env
     volumes:
       # Persist database file
       - ./quiz_backend/quiz_database.db:/app/quiz_database.db
-      # Mount environment file if needed
-      - ./quiz_backend/.env:/app/.env:ro
+      # Persist uploaded PDFs
+      - ./quiz_backend/student_project_pdfs:/app/student_project_pdfs
     environment:
       - DATABASE_URL=sqlite:////app/quiz_database.db
       - HOST=0.0.0.0
       - PORT=8000
-      # Add other environment variables as needed
-      # - OPENAI_API_KEY=${OPENAI_API_KEY}
-      # - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4.1-2025-04-14}  # Optional: override model (default: gpt-4.1-2025-04-14)
-      # - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY}
+      - PDF_STORAGE_DIR=/app/student_project_pdfs
+      - CORS_ALLOWED_ORIGINS=http://localhost:3000
+      # OLLAMA_HOST / OLLAMA_MODEL / OLLAMA_API_KEY come from quiz_backend/.env (env_file)
+    # Skip start.sh migrations (initial schema already in mounted DB); use gunicorn directly
+    command: ["gunicorn", "backend.api:app", "-k", "uvicorn.workers.UvicornWorker", "--bind", "0.0.0.0:8000", "--timeout", "300"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import requests; requests.get('http://localhost:8000/health').raise_for_status()"]
       interval: 30s
       timeout: 10s
-      retries: 3
-      start_period: 40s
+      retries: 5
+      start_period: 120s
     networks:
       - quiz-network
 
@@ -35,12 +40,14 @@ services:
     build:
       context: ./quiz_frontend
       dockerfile: Dockerfile
+      args:
+        # Baked in at build time; browser must reach backend via host port
+        NEXT_PUBLIC_API_URL: http://localhost:8000
     container_name: quiz-frontend
     ports:
       - "3000:3000"
     environment:
       - NODE_ENV=production
-      - NEXT_PUBLIC_API_URL=http://backend:8000
       - PORT=3000
       - HOSTNAME=0.0.0.0
     depends_on:
@@ -52,7 +59,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 40s
+      start_period: 60s
     networks:
       - quiz-network
 

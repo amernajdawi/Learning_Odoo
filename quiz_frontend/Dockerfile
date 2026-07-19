@@ -2,9 +2,6 @@
 FROM node:20-alpine AS deps
 WORKDIR /app
 
-# Upgrade npm to fix potential issues
-RUN npm install -g npm@latest
-
 # Copy package files (only package.json, not lock file to avoid npm bug)
 COPY package.json ./
 
@@ -15,12 +12,15 @@ RUN npm install
 FROM node:20-alpine AS builder
 WORKDIR /app
 
+ARG NEXT_PUBLIC_API_URL=http://localhost:8000
+
 # Copy dependencies from deps stage
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
 # Set build-time environment variables
 ENV NEXT_TELEMETRY_DISABLED=1
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 # Disable Turbopack for Docker builds (Google Fonts removed for BMB compliance)
 ENV NEXT_PRIVATE_SKIP_TURBO=1
 

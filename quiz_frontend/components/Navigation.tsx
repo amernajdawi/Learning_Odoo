@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { BookOpen, FileText, GraduationCap, Home, BarChart3, LogOut, User, ChevronDown, CreditCard, Sparkles, Shield, MoreVertical, Crown, Settings, Menu, X, Bell } from 'lucide-react';
+import { BookOpen, FileText, GraduationCap, Home, BarChart3, LogOut, User, ChevronDown, CreditCard, Sparkles, Shield, MoreVertical, Crown, Settings, Menu, X, Bell, Headphones } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useNotifications, type AppNotificationType } from '@/contexts/NotificationsContext';
 
@@ -17,6 +17,7 @@ const navigation = [
   { name: 'Home', href: '/', icon: Home },
   { name: 'Dashboard', href: '/dashboard', icon: BarChart3 },
   { name: 'Student Hub', href: '/student-hub', icon: FileText },
+  { name: 'Learning', href: '/learning', icon: Headphones },
 ];
 
 const notificationTypeStyles: Record<AppNotificationType, { iconBg: string; iconColor: string }> = {

@@ -402,3 +402,62 @@ class Referral(Base):
     # Relationships
     referrer = relationship("User", foreign_keys=[referrer_id], back_populates="referrals_sent")
     referred = relationship("User", foreign_keys=[referred_id], back_populates="referral_received")
+
+
+class LearningSession(Base):
+    """A Learning tutor session powered by Ollama Gemma 4."""
+
+    __tablename__ = "learning_sessions"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(String(255), ForeignKey("users.id"), nullable=False)
+    title = Column(String(255), nullable=False, default="Learning session")
+    topic_focus = Column(String(255), nullable=True)
+    # Rolling notebook so the tutor never forgets progress across long voice sessions
+    memory_summary = Column(Text, nullable=True)
+    # Understanding mode: foundation | guided | practice | mastery
+    understanding_level = Column(String(50), nullable=True, default="foundation")
+    # Teaching language: en | de
+    preferred_language = Column(String(10), nullable=True, default="en")
+    created_at = Column(DateTime, default=datetime.datetime.now)
+    updated_at = Column(DateTime, default=datetime.datetime.now, onupdate=datetime.datetime.now)
+
+    user = relationship("User")
+    documents = relationship(
+        "LearningDocument",
+        back_populates="session",
+        cascade="all, delete-orphan",
+    )
+    messages = relationship(
+        "LearningMessage",
+        back_populates="session",
+        cascade="all, delete-orphan",
+        order_by="LearningMessage.created_at",
+    )
+
+
+class LearningDocument(Base):
+    __tablename__ = "learning_documents"
+
+    id = Column(Integer, primary_key=True)
+    session_id = Column(Integer, ForeignKey("learning_sessions.id"), nullable=False)
+    name = Column(String(255), nullable=False)
+    file_path = Column(String(1024), nullable=False)
+    file_size = Column(Integer, nullable=True)
+    extracted_text = Column(Text, nullable=True)
+    uploaded_at = Column(DateTime, default=datetime.datetime.now)
+
+    session = relationship("LearningSession", back_populates="documents")
+
+
+class LearningMessage(Base):
+    __tablename__ = "learning_messages"
+
+    id = Column(Integer, primary_key=True)
+    session_id = Column(Integer, ForeignKey("learning_sessions.id"), nullable=False)
+    role = Column(String(20), nullable=False)  # user | assistant | system
+    content = Column(Text, nullable=False)
+    source = Column(String(20), nullable=True)  # text | voice
+    created_at = Column(DateTime, default=datetime.datetime.now)
+
+    session = relationship("LearningSession", back_populates="messages")

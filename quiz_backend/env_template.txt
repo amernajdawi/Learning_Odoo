@@ -44,3 +44,14 @@ DEBUG=True
 # Directory for persistent PDF storage. Must be writable by the application.
 # Defaults to /app/data/student_project_pdfs on Railway (if available) or ./student_project_pdfs locally.
 # PDF_STORAGE_DIR=/app/data/student_project_pdfs
+
+# Ollama / Gemma 4 (Learning page tutor)
+# https://ollama.com/library/gemma4
+# Local: OLLAMA_HOST=http://localhost:11434
+# Docker backend talking to host Ollama: OLLAMA_HOST=http://host.docker.internal:11434
+# Cloud: OLLAMA_HOST=https://ollama.com and set OLLAMA_API_KEY (https://ollama.com/settings/keys)
+OLLAMA_HOST=http://localhost:11434
+OLLAMA_MODEL=gemma4
+# OLLAMA_API_KEY=your_ollama_cloud_api_key
+OLLAMA_TEMPERATURE=0.7
+OLLAMA_TIMEOUT_SECONDS=180
