@@ -16,9 +16,9 @@ def get_learning_library_dir() -> Path:
 
     Preference:
     1. LEARNING_LIBRARY_DIR
-    2. /app/learning_library (Docker / Railway mount)
-    3. quiz_backend/learning_library
-    4. repo-root learning_database (local monorepo)
+    2. /app/learning_library (Docker / Railway image or mount)
+    3. quiz_backend/learning_library (shipped with backend)
+    4. repo-root learning_database (legacy local path)
     """
     candidates: List[Path] = []
 
@@ -33,7 +33,7 @@ def get_learning_library_dir() -> Path:
     quiz_backend_root = here.parents[2]
     candidates.append(quiz_backend_root / "learning_library")
 
-    # repo root Learning_Odoo/learning_database
+    # legacy repo-root learning_database
     if len(here.parents) > 3:
         candidates.append(here.parents[3] / "learning_database")
 

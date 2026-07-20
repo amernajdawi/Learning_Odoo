@@ -1,5 +1,5 @@
-# Backend image including curated Learning PDF library.
-# Railway: set Root Directory to repo root (empty / ".") and Dockerfile path to Dockerfile.backend
+# Optional monorepo backend build (repo root as context).
+# Prefer quiz_backend/Dockerfile with Root Directory = quiz_backend (PDFs live in learning_library/).
 FROM python:3.11-slim
 
 WORKDIR /app
@@ -14,13 +14,11 @@ COPY quiz_backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY quiz_backend/ .
-COPY learning_database /app/learning_library
+ENV LEARNING_LIBRARY_DIR=/app/learning_library
 
 RUN chmod +x start.sh
 RUN useradd -m appuser
 RUN mkdir -p /app/data && chmod 777 /app/data
-
-ENV LEARNING_LIBRARY_DIR=/app/learning_library
 
 EXPOSE 8000
 CMD ["./start.sh"]

@@ -14,8 +14,8 @@ services:
       - ./quiz_backend/quiz_database.db:/app/quiz_database.db
       # Persist uploaded project PDFs
       - ./quiz_backend/student_project_pdfs:/app/student_project_pdfs
-      # Curated Learning PDF library (read-only)
-      - ./learning_database:/app/learning_library:ro
+      # Curated Learning PDF library (read-only; also baked into image)
+      - ./quiz_backend/learning_library:/app/learning_library:ro
     environment:
       - DATABASE_URL=sqlite:////app/quiz_database.db
       - HOST=0.0.0.0
