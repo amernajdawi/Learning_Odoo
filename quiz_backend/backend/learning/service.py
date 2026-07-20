@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 from backend.learning.languages import language_label, normalize_language
 from backend.learning.modes import MODE_LABELS, normalize_mode
 from backend.learning.prompts import build_system_prompt
+from backend.learning.security import new_boundary_token, wrap_learner_message
 from backend.learning.tools import TOOL_SCHEMAS, ToolState, extract_tool_calls, run_tool
 from backend.services.ollama_service import chat_message_with_ollama
 
@@ -128,11 +129,14 @@ def run_tutor_turn(
         memory=(memory or "").strip(),
     )
 
+    # Fresh random boundary each turn (spotlighting) so PDFs cannot hardcode markers
+    boundary = new_boundary_token()
     system = build_system_prompt(
         documents,
         memory=state.memory,
         mode=state.mode,
         language=state.language,
+        boundary=boundary,
     )
     note = _brevity_note(
         source=source, user_message=user_message, language=state.language
@@ -140,13 +144,23 @@ def run_tutor_turn(
     if note:
         system = f"{system}\n\n{note}"
 
+    wrapped_user, user_security_note = wrap_learner_message(
+        user_message.strip(), boundary
+    )
+    system = f"{system}\n\n{user_security_note}"
+
     messages: List[Dict[str, Any]] = [{"role": "system", "content": system}]
     for item in history[-40:]:
         role = item.get("role")
         content = item.get("content")
         if role in ("user", "assistant") and content:
-            messages.append({"role": role, "content": content})
-    messages.append({"role": "user", "content": user_message.strip()})
+            # Prior learner turns are also untrusted data (may contain injection attempts)
+            if role == "user":
+                hist_wrapped, _ = wrap_learner_message(str(content), boundary)
+                messages.append({"role": "user", "content": hist_wrapped})
+            else:
+                messages.append({"role": role, "content": content})
+    messages.append({"role": "user", "content": wrapped_user})
 
     final_text = ""
     for _round in range(MAX_TOOL_ROUNDS + 1):
@@ -178,9 +192,11 @@ def run_tutor_turn(
             memory=state.memory,
             mode=state.mode,
             language=state.language,
+            boundary=boundary,
         )
         if note:
             refreshed = f"{refreshed}\n\n{note}"
+        refreshed = f"{refreshed}\n\n{user_security_note}"
         messages[0] = {"role": "system", "content": refreshed}
     else:
         assistant = chat_message_with_ollama(messages, tools=None)

@@ -14,6 +14,7 @@ from backend.learning.languages import (
     normalize_language,
 )
 from backend.learning.modes import MODE_LABELS, UNDERSTANDING_MODES, normalize_mode
+from backend.learning.security import sanitize_untrusted_text
 
 logger = logging.getLogger(__name__)
 
@@ -196,7 +197,9 @@ def run_tool(name: str, arguments: Dict[str, Any], state: ToolState) -> str:
         note = str(args.get("note") or "").strip()
         if not note:
             return "Empty note ignored."
-        note = note[:400]
+        note = sanitize_untrusted_text(note)[:400]
+        if not note:
+            return "Empty note ignored."
         state.notes_added.append(note)
         # Keep notebook compact
         existing = [line for line in (state.memory or "").splitlines() if line.strip()]
