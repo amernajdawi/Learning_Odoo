@@ -152,15 +152,25 @@ def _session_json(session: LearningSession, *, include_messages: bool = False) -
     return data
 
 
-def _get_session(db: Session, session_id: int, user_id: str) -> LearningSession:
-    session = (
-        db.query(LearningSession)
-        .filter(LearningSession.id == session_id, LearningSession.user_id == user_id)
-        .first()
-    )
+def _get_session(
+    db: Session, session_id: int, user_id: Optional[str] = None
+) -> LearningSession:
+    """Fetch session by id. In single-tenant mode (no user) ignore ownership."""
+    query = db.query(LearningSession).filter(LearningSession.id == session_id)
+    if user_id is not None:
+        query = query.filter(LearningSession.user_id == user_id)
+    session = query.first()
     if not session:
         raise HTTPException(status_code=404, detail="Learning session not found")
     return session
+
+
+def _user_id(current_user: Optional[UserModel]) -> Optional[str]:
+    return current_user.id if current_user else None
+
+
+def _storage_owner(current_user: Optional[UserModel]) -> str:
+    return current_user.id if current_user else "shared"
 
 
 def _documents_text(session: LearningSession) -> str:
@@ -209,12 +219,11 @@ async def list_sessions(
     db: Session = Depends(get_db),
 ):
     ensure_learning_tables()
-    rows = (
-        db.query(LearningSession)
-        .filter(LearningSession.user_id == current_user.id)
-        .order_by(LearningSession.updated_at.desc())
-        .all()
-    )
+    query = db.query(LearningSession)
+    uid = _user_id(current_user)
+    if uid is not None:
+        query = query.filter(LearningSession.user_id == uid)
+    rows = query.order_by(LearningSession.updated_at.desc()).all()
     return [_session_json(s) for s in rows]
 
 
@@ -247,7 +256,7 @@ async def get_session(
 ):
     ensure_learning_tables()
     return _session_json(
-        _get_session(db, session_id, current_user.id),
+        _get_session(db, session_id, _user_id(current_user)),
         include_messages=True,
     )
 
@@ -259,7 +268,7 @@ async def delete_session(
     db: Session = Depends(get_db),
 ):
     ensure_learning_tables()
-    session = _get_session(db, session_id, current_user.id)
+    session = _get_session(db, session_id, _user_id(current_user))
     for doc in list(session.documents or []):
         try:
             if doc.file_path and os.path.exists(doc.file_path):
@@ -279,8 +288,8 @@ async def upload_documents(
     db: Session = Depends(get_db),
 ):
     ensure_learning_tables()
-    session = _get_session(db, session_id, current_user.id)
-    storage = Path(_learning_dir()) / str(current_user.id) / str(session_id)
+    session = _get_session(db, session_id, _user_id(current_user))
+    storage = Path(_learning_dir()) / _storage_owner(current_user) / str(session_id)
     storage.mkdir(parents=True, exist_ok=True)
 
     created: List[LearningDocument] = []
@@ -332,7 +341,7 @@ async def chat(
     db: Session = Depends(get_db),
 ):
     ensure_learning_tables()
-    session = _get_session(db, session_id, current_user.id)
+    session = _get_session(db, session_id, _user_id(current_user))
     user_text = body.message.strip()
     if not user_text:
         raise HTTPException(status_code=400, detail="Message cannot be empty")
