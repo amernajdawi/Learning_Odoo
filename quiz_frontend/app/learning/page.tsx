@@ -87,8 +87,8 @@ function LearningHubContent() {
               Learning
             </h1>
             <p className="text-lg text-[#596078] max-w-2xl">
-              Upload your PDFs, then talk with a Gemma 4 tutor — by voice or text — and learn
-              through guided questions grounded in your materials.
+              Choose study PDFs from the fixed library, then talk with a Gemma 4 tutor — by voice
+              or text — grounded in those materials.
             </p>
           </header>
 
@@ -190,7 +190,7 @@ function LearningHubContent() {
               </div>
               <ol className="space-y-3 text-sm text-[#d6def5] list-decimal list-inside">
                 <li>Create a Learning session</li>
-                <li>Upload one or more study PDFs</li>
+                <li>Select one or more PDFs from the curated library</li>
                 <li>Talk or type — Gemma 4 teaches from your files</li>
                 <li>Ask it to quiz you, explain slowly, or go deeper</li>
               </ol>

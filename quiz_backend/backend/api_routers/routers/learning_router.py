@@ -5,16 +5,14 @@ from __future__ import annotations
 import datetime
 import logging
 import os
-import uuid
 from pathlib import Path
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, Form, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from backend.api_routers.routers.auth_router import get_current_user_dependency
-from backend.config.settings import get_pdf_storage_dir
 from backend.database.db import engine, get_db
 from backend.database.sqlite_dal import (
     Base,
@@ -30,6 +28,11 @@ from backend.learning.languages import (
     language_label,
     normalize_language,
     voice_locale,
+)
+from backend.learning.library import (
+    is_library_path,
+    list_library_pdfs,
+    resolve_library_pdf,
 )
 from backend.learning.modes import (
     DEFAULT_MODE,
@@ -90,12 +93,6 @@ def ensure_learning_tables() -> None:
     _tables_ready = True
 
 
-def _learning_dir() -> str:
-    path = os.path.join(get_pdf_storage_dir(), "learning")
-    os.makedirs(path, exist_ok=True)
-    return path
-
-
 class CreateSessionRequest(BaseModel):
     title: str = Field(default="Learning session", max_length=255)
     topic_focus: Optional[str] = Field(default=None, max_length=255)
@@ -106,6 +103,13 @@ class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=8000)
     source: str = Field(default="text", pattern="^(text|voice)$")
     language: Optional[str] = Field(default=None, max_length=10)
+
+
+class AttachLibraryRequest(BaseModel):
+    """Attach curated library PDFs to a session (filenames or select_all)."""
+
+    filenames: List[str] = Field(default_factory=list)
+    select_all: bool = False
 
 
 def _doc_json(doc: LearningDocument) -> dict:
@@ -167,10 +171,6 @@ def _get_session(
 
 def _user_id(current_user: Optional[UserModel]) -> Optional[str]:
     return current_user.id if current_user else None
-
-
-def _storage_owner(current_user: Optional[UserModel]) -> str:
-    return current_user.id if current_user else "shared"
 
 
 def _documents_text(session: LearningSession) -> str:
@@ -271,7 +271,8 @@ async def delete_session(
     session = _get_session(db, session_id, _user_id(current_user))
     for doc in list(session.documents or []):
         try:
-            if doc.file_path and os.path.exists(doc.file_path):
+            # Never delete curated library PDFs — only session-copied uploads (legacy)
+            if doc.file_path and os.path.exists(doc.file_path) and not is_library_path(doc.file_path):
                 os.remove(doc.file_path)
         except OSError:
             pass
@@ -280,46 +281,80 @@ async def delete_session(
     return {"ok": True}
 
 
-@router.post("/sessions/{session_id}/documents")
-async def upload_documents(
+@router.get("/library")
+async def get_learning_library():
+    """List curated PDFs available for Learning (fixed catalog)."""
+    try:
+        items = list_library_pdfs()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return {"documents": items, "count": len(items)}
+
+
+@router.post("/sessions/{session_id}/library-documents")
+async def attach_library_documents(
     session_id: int,
-    pdf_files: List[UploadFile] = File(...),
+    body: AttachLibraryRequest,
     current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db),
 ):
+    """Attach one or more curated library PDFs to a session (no free uploads)."""
     ensure_learning_tables()
     session = _get_session(db, session_id, _user_id(current_user))
-    storage = Path(_learning_dir()) / _storage_owner(current_user) / str(session_id)
-    storage.mkdir(parents=True, exist_ok=True)
 
+    try:
+        catalog = list_library_pdfs()
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    catalog_names = {item["name"] for item in catalog}
+    if body.select_all:
+        names = sorted(catalog_names)
+    else:
+        names = []
+        for raw in body.filenames or []:
+            name = Path(raw).name
+            if name not in catalog_names:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"PDF is not in the Learning library: {name}",
+                )
+            if name not in names:
+                names.append(name)
+
+    if not names:
+        raise HTTPException(status_code=400, detail="Select at least one PDF")
+
+    existing_names = {d.name for d in (session.documents or [])}
     created: List[LearningDocument] = []
     errors: List[str] = []
+    skipped: List[str] = []
 
-    for upload in pdf_files:
-        filename = upload.filename or "document.pdf"
-        if not filename.lower().endswith(".pdf"):
-            errors.append(f"{filename}: only PDF files are supported")
+    for name in names:
+        if name in existing_names:
+            skipped.append(name)
             continue
-        dest = storage / f"{uuid.uuid4().hex}_{Path(filename).name}"
         try:
-            content = await upload.read()
-            dest.write_bytes(content)
+            src = resolve_library_pdf(name)
             doc = LearningDocument(
                 session_id=session.id,
-                name=filename,
-                file_path=str(dest),
-                file_size=len(content),
-                extracted_text=_extract_pdf(str(dest)),
+                name=name,
+                file_path=str(src),
+                file_size=src.stat().st_size,
+                extracted_text=_extract_pdf(str(src)),
             )
             db.add(doc)
             created.append(doc)
+            existing_names.add(name)
         except Exception as exc:
-            errors.append(f"{filename}: {exc}")
-            if dest.exists():
-                dest.unlink(missing_ok=True)
+            logger.exception("[LEARNING] Failed to attach library PDF %s", name)
+            errors.append(f"{name}: {exc}")
 
-    if not created and errors:
-        raise HTTPException(status_code=400, detail="; ".join(errors))
+    if not created and not skipped:
+        raise HTTPException(
+            status_code=400,
+            detail="; ".join(errors) if errors else "No PDFs attached",
+        )
 
     session.updated_at = datetime.datetime.now()
     db.commit()
@@ -328,9 +363,19 @@ async def upload_documents(
 
     return {
         "documents": [_doc_json(d) for d in created],
+        "skipped": skipped,
         "errors": errors,
         "session": _session_json(session),
     }
+
+
+@router.post("/sessions/{session_id}/documents")
+async def upload_documents_disabled():
+    """Free PDF upload is disabled — use the curated Learning library instead."""
+    raise HTTPException(
+        status_code=410,
+        detail="Free PDF upload is disabled. Select PDFs from the Learning library.",
+    )
 
 
 @router.post("/sessions/{session_id}/chat")

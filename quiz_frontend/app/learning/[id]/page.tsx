@@ -12,9 +12,9 @@ import {
   Send,
   Volume2,
   VolumeX,
-  Upload,
   Headphones,
   Radio,
+  CheckSquare,
 } from 'lucide-react';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import { Layout } from '@/components/Layout';
@@ -26,6 +26,11 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { learningApi, type LearningLanguage, type LearningMessage } from '@/lib/api/learning';
 import { spokenForTts, splitLearningMessage } from '@/lib/learning/messageParts';
 import { useVoiceLearning, type LivePhase } from '@/hooks/useVoiceLearning';
+
+function formatBytes(size: number): string {
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(0)} KB`;
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 export default function LearningSessionPage() {
   return (
@@ -58,8 +63,8 @@ function LearningSessionContent() {
   const [localMessages, setLocalMessages] = useState<LearningMessage[]>([]);
   const [understandingLabel, setUnderstandingLabel] = useState<string | null>(null);
   const [language, setLanguage] = useState<LearningLanguage>('en');
+  const [selectedLibrary, setSelectedLibrary] = useState<Set<string>>(new Set());
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const pendingSpeakRef = useRef<string | null>(null);
   const languageRef = useRef<LearningLanguage>('en');
 
@@ -79,6 +84,37 @@ function LearningSessionContent() {
     queryFn: learningApi.getHealth,
     retry: 1,
   });
+
+  const { data: library = [], isLoading: libraryLoading } = useQuery({
+    queryKey: ['learning-library'],
+    queryFn: learningApi.listLibrary,
+    retry: 1,
+  });
+
+  const attachedNames = useMemo(
+    () => new Set((session?.documents || []).map((d) => d.name)),
+    [session?.documents]
+  );
+
+  const allLibrarySelected =
+    library.length > 0 && library.every((doc) => selectedLibrary.has(doc.id));
+
+  const toggleLibraryItem = (id: string) => {
+    setSelectedLibrary((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAllLibrary = () => {
+    if (allLibrarySelected) {
+      setSelectedLibrary(new Set());
+    } else {
+      setSelectedLibrary(new Set(library.map((doc) => doc.id)));
+    }
+  };
 
   useEffect(() => {
     if (isError && sessionQueryError instanceof Error) {
@@ -132,10 +168,18 @@ function LearningSessionContent() {
     },
   });
 
-  const uploadMutation = useMutation({
-    mutationFn: (files: File[]) => learningApi.uploadDocuments(sessionId, files),
+  const attachMutation = useMutation({
+    mutationFn: () => {
+      if (allLibrarySelected) {
+        return learningApi.attachLibraryDocuments(sessionId, { select_all: true });
+      }
+      return learningApi.attachLibraryDocuments(sessionId, {
+        filenames: Array.from(selectedLibrary),
+      });
+    },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['learning-session', sessionId] });
+      setSelectedLibrary(new Set());
       if (data.errors?.length) {
         setError(data.errors.join('; '));
       } else {
@@ -143,7 +187,7 @@ function LearningSessionContent() {
       }
     },
     onError: (err: Error) => {
-      setError(err.message || 'PDF upload failed');
+      setError(err.message || 'Could not attach selected PDFs');
     },
   });
 
@@ -192,12 +236,12 @@ function LearningSessionContent() {
   const emptyHint = useMemo(() => {
     if (language === 'de') {
       if (pdfCount === 0) {
-        return 'Lade ein PDF hoch und starte dann ein Live-Gespräch mit deinem Tutor.';
+        return 'Wähle PDFs aus der Bibliothek und starte dann ein Live-Gespräch mit deinem Tutor.';
       }
       return 'Tippe auf „Live-Gespräch starten“ und sprich — der Tutor hört zu, antwortet und macht weiter.';
     }
     if (pdfCount === 0) {
-      return 'Upload a PDF, then start a live conversation with your tutor.';
+      return 'Select study PDFs from the library, then start a live conversation with your tutor.';
     }
     return 'Press “Start live conversation” and talk — the tutor listens, answers, and keeps the dialogue going.';
   }, [pdfCount, language]);
@@ -350,27 +394,6 @@ function LearningSessionContent() {
                 )}
                 {autoSpeak ? 'Voice on' : 'Voice off'}
               </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => fileInputRef.current?.click()}
-                isLoading={uploadMutation.isPending}
-              >
-                <Upload className="w-4 h-4 mr-1.5" />
-                Upload PDF
-              </Button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="application/pdf,.pdf"
-                multiple
-                className="hidden"
-                onChange={(e) => {
-                  const files = Array.from(e.target.files || []);
-                  if (files.length) uploadMutation.mutate(files);
-                  e.target.value = '';
-                }}
-              />
             </div>
           </div>
 
@@ -400,8 +423,8 @@ function LearningSessionContent() {
                     if (pdfCount === 0 && !liveMode) {
                       setError(
                         language === 'de'
-                          ? 'Bitte zuerst mindestens ein PDF hochladen.'
-                          : 'Upload at least one PDF before starting a live conversation.'
+                          ? 'Bitte zuerst mindestens ein PDF aus der Bibliothek auswählen.'
+                          : 'Select at least one PDF from the library before starting a live conversation.'
                       );
                       return;
                     }
@@ -459,30 +482,105 @@ function LearningSessionContent() {
               </Card>
 
               <Card className="border border-[#e6e6e6]">
-                <h2 className="text-sm font-semibold text-[#0e1f47] mb-3 flex items-center gap-2">
+                <h2 className="text-sm font-semibold text-[#0e1f47] mb-2 flex items-center gap-2">
                   <FileText className="w-4 h-4 text-[#2756c7]" />
-                  Study PDFs
+                  Study PDF library
                 </h2>
-                {isLoading ? (
+                <p className="text-xs text-[#7a8094] mb-3">
+                  Only these materials are available. Choose one, several, or all.
+                </p>
+
+                {libraryLoading ? (
                   <LoadingSpinner size="sm" />
-                ) : pdfCount === 0 ? (
-                  <p className="text-sm text-[#7a8094]">
-                    No PDFs yet. Upload lecture notes or chapters to start.
+                ) : library.length === 0 ? (
+                  <p className="text-sm text-amber-700">
+                    Learning library is empty on the server. Ask an admin to mount{' '}
+                    <code className="text-xs">learning_database</code>.
                   </p>
                 ) : (
-                  <ul className="space-y-2">
-                    {session?.documents.map((doc) => (
-                      <li
-                        key={doc.id}
-                        className="rounded-lg bg-[#f7f8fb] px-3 py-2 text-sm text-[#3b4460]"
-                      >
-                        <p className="font-medium truncate">{doc.name}</p>
-                        <p className="text-xs text-[#7a8094] mt-0.5">
-                          {doc.has_text ? 'Ready for tutoring' : 'No extractable text'}
-                        </p>
-                      </li>
-                    ))}
-                  </ul>
+                  <div className="space-y-3">
+                    <label className="flex items-center gap-2 text-sm font-medium text-[#0e1f47] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        className="rounded border-[#c5cde3] text-[#2756c7] focus:ring-[#2756c7]"
+                        checked={allLibrarySelected}
+                        onChange={toggleSelectAllLibrary}
+                      />
+                      <CheckSquare className="w-4 h-4 text-[#2756c7]" />
+                      Select all ({library.length})
+                    </label>
+
+                    <ul className="max-h-64 overflow-y-auto space-y-1.5 pr-1 border border-[#eef1f8] rounded-lg p-2 bg-[#fafbfe]">
+                      {library.map((doc) => {
+                        const attached = attachedNames.has(doc.name);
+                        return (
+                          <li key={doc.id}>
+                            <label
+                              className={`flex items-start gap-2 rounded-md px-2 py-1.5 text-sm cursor-pointer ${
+                                attached ? 'bg-emerald-50 text-[#1a5c3a]' : 'hover:bg-white'
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                className="mt-0.5 rounded border-[#c5cde3] text-[#2756c7] focus:ring-[#2756c7]"
+                                checked={selectedLibrary.has(doc.id)}
+                                disabled={attached}
+                                onChange={() => toggleLibraryItem(doc.id)}
+                              />
+                              <span className="min-w-0 flex-1">
+                                <span className="block font-medium leading-snug break-words">
+                                  {doc.name}
+                                </span>
+                                <span className="block text-xs text-[#7a8094] mt-0.5">
+                                  {formatBytes(doc.file_size)}
+                                  {attached ? ' · already attached' : ''}
+                                </span>
+                              </span>
+                            </label>
+                          </li>
+                        );
+                      })}
+                    </ul>
+
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      className="w-full"
+                      disabled={
+                        attachMutation.isPending ||
+                        (!allLibrarySelected && selectedLibrary.size === 0)
+                      }
+                      isLoading={attachMutation.isPending}
+                      onClick={() => attachMutation.mutate()}
+                    >
+                      {attachMutation.isPending
+                        ? 'Attaching PDFs…'
+                        : `Use selected (${
+                            allLibrarySelected ? library.length : selectedLibrary.size
+                          })`}
+                    </Button>
+                  </div>
+                )}
+
+                {pdfCount > 0 && (
+                  <div className="mt-4 pt-3 border-t border-[#e6e6e6]">
+                    <p className="text-xs font-semibold text-[#596078] mb-2 uppercase tracking-wide">
+                      Active in this session
+                    </p>
+                    <ul className="space-y-2">
+                      {session?.documents.map((doc) => (
+                        <li
+                          key={doc.id}
+                          className="rounded-lg bg-[#f7f8fb] px-3 py-2 text-sm text-[#3b4460]"
+                        >
+                          <p className="font-medium truncate">{doc.name}</p>
+                          <p className="text-xs text-[#7a8094] mt-0.5">
+                            {doc.has_text ? 'Ready for tutoring' : 'No extractable text'}
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 )}
               </Card>
             </div>
@@ -566,7 +664,7 @@ function LearningSessionContent() {
                   size="lg"
                   onClick={() => {
                     if (pdfCount === 0 && !liveMode) {
-                      setError('Upload at least one PDF before starting a live conversation.');
+                      setError('Select at least one PDF from the library before starting a live conversation.');
                       return;
                     }
                     toggleLiveConversation();
@@ -591,8 +689,8 @@ function LearningSessionContent() {
                       ? phaseLabel(phase, chatMutation.isPending, language)
                       : pdfCount === 0
                         ? language === 'de'
-                          ? 'Bitte zuerst ein PDF hochladen…'
-                          : 'Upload a PDF first…'
+                          ? 'Bitte zuerst PDFs aus der Bibliothek wählen…'
+                          : 'Select library PDFs first…'
                         : language === 'de'
                           ? 'Oder jederzeit tippen…'
                           : 'Or type here anytime…'

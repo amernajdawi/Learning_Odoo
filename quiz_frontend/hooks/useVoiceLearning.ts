@@ -366,7 +366,7 @@ export function useVoiceLearning(options?: {
 
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = lang;
-      utterance.rate = 1.15;
+      utterance.rate = 1.10;
       utterance.pitch = 1;
 
       const voice = resolveVoice();

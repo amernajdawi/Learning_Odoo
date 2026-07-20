@@ -1,0 +1,26 @@
+# Backend image including curated Learning PDF library.
+# Railway: set Root Directory to repo root (empty / ".") and Dockerfile path to Dockerfile.backend
+FROM python:3.11-slim
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    build-essential \
+    libpq-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY quiz_backend/requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY quiz_backend/ .
+COPY learning_database /app/learning_library
+
+RUN chmod +x start.sh
+RUN useradd -m appuser
+RUN mkdir -p /app/data && chmod 777 /app/data
+
+ENV LEARNING_LIBRARY_DIR=/app/learning_library
+
+EXPOSE 8000
+CMD ["./start.sh"]

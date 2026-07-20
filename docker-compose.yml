@@ -12,13 +12,16 @@ services:
     volumes:
       # Persist database file
       - ./quiz_backend/quiz_database.db:/app/quiz_database.db
-      # Persist uploaded PDFs
+      # Persist uploaded project PDFs
       - ./quiz_backend/student_project_pdfs:/app/student_project_pdfs
+      # Curated Learning PDF library (read-only)
+      - ./learning_database:/app/learning_library:ro
     environment:
       - DATABASE_URL=sqlite:////app/quiz_database.db
       - HOST=0.0.0.0
       - PORT=8000
       - PDF_STORAGE_DIR=/app/student_project_pdfs
+      - LEARNING_LIBRARY_DIR=/app/learning_library
       - CORS_ALLOWED_ORIGINS=http://localhost:3000
       # OLLAMA_HOST / OLLAMA_MODEL / OLLAMA_API_KEY come from quiz_backend/.env (env_file)
     # Apply Alembic migrations, then start API (mounted SQLite often lags behind ORM)

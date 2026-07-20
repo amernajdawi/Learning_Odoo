@@ -64,6 +64,12 @@ export interface ChatResponse {
   language_changed?: boolean;
 }
 
+export interface LearningLibraryDocument {
+  id: string;
+  name: string;
+  file_size: number;
+}
+
 export const learningApi = {
   getHealth: async (): Promise<LearningHealth> => {
     const { data } = await apiClient.get('/learning/health');
@@ -73,6 +79,11 @@ export const learningApi = {
   getConfig: async () => {
     const { data } = await apiClient.get('/learning/config');
     return data;
+  },
+
+  listLibrary: async (): Promise<LearningLibraryDocument[]> => {
+    const { data } = await apiClient.get('/learning/library');
+    return data.documents || [];
   },
 
   listSessions: async (): Promise<LearningSession[]> => {
@@ -98,15 +109,18 @@ export const learningApi = {
     await apiClient.delete(`/learning/sessions/${sessionId}`);
   },
 
-  uploadDocuments: async (
+  attachLibraryDocuments: async (
     sessionId: number,
-    files: File[]
-  ): Promise<{ documents: LearningDocument[]; errors: string[] }> => {
-    const form = new FormData();
-    files.forEach((file) => form.append('pdf_files', file));
+    payload: { filenames?: string[]; select_all?: boolean }
+  ): Promise<{
+    documents: LearningDocument[];
+    skipped: string[];
+    errors: string[];
+  }> => {
     const { data } = await apiClient.post(
-      `/learning/sessions/${sessionId}/documents`,
-      form
+      `/learning/sessions/${sessionId}/library-documents`,
+      payload,
+      { timeout: 600000 }
     );
     return data;
   },
