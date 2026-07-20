@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
-from typing import List
+from typing import List, Optional
 from pydantic import BaseModel
 import os
 
@@ -232,7 +232,7 @@ def get_user_subscriptions(user_id: int, db: Session = Depends(get_db)):
 def cancel_subscription(
     subscription_id: str,
     cancel_at_period_end: bool = True,
-    current_user: User = Depends(get_current_user_dependency),
+    current_user: Optional[User] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db)
 ):
     """Cancel a subscription"""
@@ -439,7 +439,7 @@ class CreateCheckoutSessionRequest(BaseModel):
 @router.post("/checkout-session")
 def create_checkout_session(
     checkout_data: CreateCheckoutSessionRequest,
-    current_user: User = Depends(get_current_user_dependency),
+    current_user: Optional[User] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db)
 ):
     """Create a Stripe Checkout Session for subscription"""

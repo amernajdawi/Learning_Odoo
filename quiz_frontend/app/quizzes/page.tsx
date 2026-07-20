@@ -10,7 +10,6 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Alert } from '@/components/ui/Alert';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { LimitReachedModal } from '@/components/LimitReachedModal';
 import { quizApi } from '@/lib/api/quiz';
 import type { URLRequest } from '@/lib/types';
 import { useRouter } from 'next/navigation';
@@ -25,15 +24,10 @@ function QuizzesPageContent() {
   const [questionMode, setQuestionMode] = useState<'auto' | 'custom'>('auto');
   const [numQuestions, setNumQuestions] = useState(8);
   const [difficulty, setDifficulty] = useState<'easy' | 'medium' | 'hard'>('medium');
-  const [showLimitModal, setShowLimitModal] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const quizzesPerPage = 5;
 
-  const { isAuthenticated, user } = useAuth();
-  
-  // Check if user has reached their free token limit (only for free users)
-  const isPro = user?.account_type === 'pro' || user?.subscription?.status === 'active';
-  const hasReachedLimit = !isPro && user && typeof user.free_tokens === 'number' && user.free_tokens === 0;
+  const { isAuthenticated } = useAuth();
 
   const generateMutation = useMutation({
     mutationFn: async () => {
@@ -71,29 +65,6 @@ function QuizzesPageContent() {
         }
         // Navigate to quiz taking page with the generated quiz data (backward compatibility)
         router.push(`/quizzes/take?data=${encodeURIComponent(dataString)}`);
-      }
-    },
-    onError: (error: unknown) => {
-      if (
-        typeof error === 'object' &&
-        error !== null &&
-        'response' in error &&
-        typeof (error as { response?: { status?: number } }).response?.status === 'number' &&
-        (
-          (error as { response?: { status?: number } }).response?.status === 402 ||
-          (
-            'message' in error &&
-            typeof (error as { message?: string }).message === 'string' &&
-            ((error as { message?: string }).message ?? '').toLowerCase().includes('payment')
-          ) ||
-          (
-            'message' in error &&
-            typeof (error as { message?: string }).message === 'string' &&
-            ((error as { message?: string }).message ?? '').toLowerCase().includes('upgrade')
-          )
-        )
-      ) {
-        setShowLimitModal(true);
       }
     },
   });
@@ -134,25 +105,11 @@ function QuizzesPageContent() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    
-    // Check if user has reached limit before submitting
-    if (hasReachedLimit) {
-      setShowLimitModal(true);
-      return;
-    }
-    
     generateMutation.mutate();
   };
 
   return (
     <Layout>
-      {/* Limit Reached Modal */}
-      <LimitReachedModal
-        isOpen={showLimitModal}
-        onClose={() => setShowLimitModal(false)}
-        contentType="quiz"
-      />
-
       <div className="px-4 sm:px-6 lg:px-8">
         <div className="max-w-3xl mx-auto">
           <h1 className="text-3xl font-bold text-gray-900 mb-8">Create a Quiz</h1>

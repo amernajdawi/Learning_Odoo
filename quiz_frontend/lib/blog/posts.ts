@@ -141,7 +141,7 @@ export const blogPosts: BlogPost[] = [
       title: 'Ready to build the feedback-aware study loop?',
       description: 'Progrezz already stitches quizzes, flashcards, essays, and analytics into one adaptive experience. Spin up your first project in under a minute.',
       primaryLabel: 'Start generating now',
-      primaryHref: '/register',
+      primaryHref: '/student-hub',
       secondaryLabel: 'Explore the platform',
       secondaryHref: '/',
     },

@@ -99,50 +99,14 @@ class GenerationJobStatusResponse(BaseModel):
 @router.post("/student-projects", tags=["Student Projects"])
 async def create_student_project(
     request: StudentProjectCreate,
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db)
 ) -> JSONResponse:
-    """Create a new student project"""
-    user_id = current_user.id
-    logging.warning(f"[STUDENT PROJECT] Creating project for user: {user_id}")
-    
-    # Check if user exists, if not create them
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user:
-        logging.warning(f"[STUDENT PROJECT] User not found, creating new user: {user_id}")
-        user = User(
-            id=user_id,
-            email=f"user_{user_id}@example.com",  # Placeholder email
-            firebase_uid=user_id,  # Store the Firebase UID
-            is_active=True,
-            created_at=datetime.datetime.now(),
-            updated_at=datetime.datetime.now()
-        )
-        db.add(user)
-        db.commit()
-        db.refresh(user)
-    
-    # Check project limit
-    max_projects = get_max_projects_for_user(user_id, db)
-    current_project_count = db.query(StudentProject).filter(StudentProject.user_id == user_id).count()
-    
-    # Only enforce limit if it's not unlimited (999999 means unlimited)
-    if max_projects < 999999 and current_project_count >= max_projects:
-        tier = get_user_tier(user_id, db)
-        if tier == "free_tier":
-            raise HTTPException(
-                status_code=403,
-                detail=f"You have reached the maximum number of projects ({max_projects}) for the free tier. Please upgrade to Pro for unlimited projects."
-            )
-        else:
-            raise HTTPException(
-                status_code=403,
-                detail=f"You have reached the maximum number of projects ({max_projects})."
-            )
-    
-    # Create the project
+    """Create a new student project (single-tenant: no ownership)."""
+    logging.info("[STUDENT PROJECT] Creating project")
+
     project = StudentProject(
-        user_id=user_id,
+        user_id=None,
         name=request.name,
         description=request.description,
         created_at=datetime.datetime.now(),
@@ -153,7 +117,7 @@ async def create_student_project(
     db.commit()
     db.refresh(project)
     
-    logging.warning(f"[STUDENT PROJECT] Project created successfully: {project.id}")
+    logging.info(f"[STUDENT PROJECT] Project created successfully: {project.id}")
     
     return JSONResponse(
         content={
@@ -168,31 +132,17 @@ async def create_student_project(
 
 @router.get("/student-projects", tags=["Student Projects"])
 async def get_student_projects(
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db)
 ) -> JSONResponse:
     """Get all projects for the current authenticated user"""
-    user_id = current_user.id
+    user_id = current_user.id if current_user else None
     logging.warning(f"[STUDENT PROJECT] Fetching projects for user: {user_id}")
     
     # Check if user exists, if not create them
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user:
-        logging.warning(f"[STUDENT PROJECT] User not found, creating new user: {user_id}")
-        user = User(
-            id=user_id,
-            email=f"user_{user_id}@example.com",  # Placeholder email
-            firebase_uid=user_id,  # Store the Firebase UID
-            is_active=True,
-            created_at=datetime.datetime.now(),
-            updated_at=datetime.datetime.now()
-        )
-        db.add(user)
-        db.commit()
-        db.refresh(user)
     
     # Get all projects for the user
-    projects = db.query(StudentProject).filter(StudentProject.user_id == user_id).order_by(StudentProject.created_at.desc()).all()
+    projects = db.query(StudentProject).order_by(StudentProject.created_at.desc()).all()
     
     projects_data = []
     for project in projects:
@@ -245,18 +195,15 @@ async def get_student_projects(
 @router.get("/student-projects/{project_id}", tags=["Student Projects"])
 async def get_student_project(
     project_id: int,
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db)
 ) -> JSONResponse:
     """Get a specific student project"""
-    user_id = current_user.id
+    user_id = current_user.id if current_user else None
     logging.warning(f"[STUDENT PROJECT] Fetching project {project_id} for user: {user_id}")
     
     # Get the project
-    project = db.query(StudentProject).filter(
-        StudentProject.id == project_id,
-        StudentProject.user_id == user_id
-    ).first()
+    project = db.query(StudentProject).filter(StudentProject.id == project_id).first()
     
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
@@ -303,18 +250,15 @@ async def get_student_project(
 async def update_student_project(
     project_id: int,
     request: StudentProjectCreate,
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db)
 ) -> JSONResponse:
     """Update a student project"""
-    user_id = current_user.id
+    user_id = current_user.id if current_user else None
     logging.warning(f"[STUDENT PROJECT] Updating project {project_id} for user: {user_id}")
     
     # Get the project
-    project = db.query(StudentProject).filter(
-        StudentProject.id == project_id,
-        StudentProject.user_id == user_id
-    ).first()
+    project = db.query(StudentProject).filter(StudentProject.id == project_id).first()
     
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
@@ -340,18 +284,15 @@ async def update_student_project(
 @router.delete("/student-projects/{project_id}", tags=["Student Projects"])
 async def delete_student_project(
     project_id: int,
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db)
 ) -> JSONResponse:
     """Delete a student project"""
-    user_id = current_user.id
+    user_id = current_user.id if current_user else None
     logging.warning(f"[STUDENT PROJECT] Deleting project {project_id} for user: {user_id}")
     
     # Get the project
-    project = db.query(StudentProject).filter(
-        StudentProject.id == project_id,
-        StudentProject.user_id == user_id
-    ).first()
+    project = db.query(StudentProject).filter(StudentProject.id == project_id).first()
     
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
@@ -430,18 +371,15 @@ async def delete_student_project(
 async def add_project_content(
     project_id: int,
     pdf_files: List[UploadFile] = File(...),
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db)
 ) -> JSONResponse:
     """Add PDF content to a student project (supports multiple files)"""
-    user_id = current_user.id
+    user_id = current_user.id if current_user else None
     logging.warning(f"[STUDENT PROJECT] Adding content to project {project_id} for user: {user_id}")
     
     # Verify the project exists and belongs to the user
-    project = db.query(StudentProject).filter(
-        StudentProject.id == project_id,
-        StudentProject.user_id == user_id
-    ).first()
+    project = db.query(StudentProject).filter(StudentProject.id == project_id).first()
     
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
@@ -548,17 +486,14 @@ async def add_project_content(
 async def view_project_content(
     project_id: int,
     content_id: int,
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db)
 ) -> FileResponse:
     """Serve PDF file for viewing"""
-    user_id = current_user.id
+    user_id = current_user.id if current_user else None
     
     # Verify the project exists and belongs to the user
-    project = db.query(StudentProject).filter(
-        StudentProject.id == project_id,
-        StudentProject.user_id == user_id
-    ).first()
+    project = db.query(StudentProject).filter(StudentProject.id == project_id).first()
     
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
@@ -600,14 +535,8 @@ def _process_quiz_generation_job(job_id: int) -> None:
         job.updated_at = datetime.datetime.now()
         session.commit()
 
-        user = session.query(User).filter(User.id == job.user_id).first()
-        if not user:
-            job.status = "failed"
-            job.error_message = "User not found"
-            job.completed_at = datetime.datetime.now()
-            job.updated_at = datetime.datetime.now()
-            session.commit()
-            return
+        user = session.query(User).filter(User.id == job.user_id).first() if job.user_id else None
+        # Single-tenant: jobs may have no user; credits are unlimited
 
         content = session.query(StudentProjectContent).filter(
             StudentProjectContent.id == job.content_id,
@@ -735,14 +664,8 @@ def _process_essay_generation_job(job_id: int) -> None:
         job.updated_at = datetime.datetime.now()
         session.commit()
 
-        user = session.query(User).filter(User.id == job.user_id).first()
-        if not user:
-            job.status = "failed"
-            job.error_message = "User not found"
-            job.completed_at = datetime.datetime.now()
-            job.updated_at = datetime.datetime.now()
-            session.commit()
-            return
+        user = session.query(User).filter(User.id == job.user_id).first() if job.user_id else None
+        # Single-tenant: jobs may have no user; credits are unlimited
 
         content = session.query(StudentProjectContent).filter(
             StudentProjectContent.id == job.content_id,
@@ -888,17 +811,9 @@ def _process_mind_map_generation_job(job_id: int) -> None:
         session.commit()
         logging.debug("[MIND MAP JOB] Job %s status set to 'in_progress'", job_id)
 
-        user = session.query(User).filter(User.id == job.user_id).first()
-        if not user:
-            logging.error("[MIND MAP JOB] User %s not found for job %s", job.user_id, job_id)
-            job.status = "failed"
-            job.error_message = "User not found"
-            job.completed_at = datetime.datetime.now()
-            job.updated_at = datetime.datetime.now()
-            session.commit()
-            return
-
-        logging.debug("[MIND MAP JOB] User %s validated for job %s", user.id, job_id)
+        user = session.query(User).filter(User.id == job.user_id).first() if job.user_id else None
+        # Single-tenant: jobs may have no user; credits are unlimited
+        logging.debug("[MIND MAP JOB] User context for job %s: %s", job_id, getattr(user, "id", None))
 
         content = session.query(StudentProjectContent).filter(
             StudentProjectContent.id == job.content_id,
@@ -929,7 +844,7 @@ def _process_mind_map_generation_job(job_id: int) -> None:
 
         payload = job.payload or {}
         focus = payload.get("focus")
-        include_examples = payload.get("include_examples", True)
+        include_examples = payload.get("include_examples", )
         logging.debug("[MIND MAP JOB] Job %s payload: focus=%s, include_examples=%s", 
                      job_id, bool(focus), include_examples)
 
@@ -1049,7 +964,7 @@ async def start_quiz_generation_job(
     content_id: int,
     request: QuizGenerationJobRequest,
     background_tasks: BackgroundTasks,
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db),
 ) -> JSONResponse:
     """Start an asynchronous quiz generation job for a project content."""
@@ -1061,7 +976,7 @@ async def start_quiz_generation_job(
 
     project = db.query(StudentProject).filter(
         StudentProject.id == project_id,
-        StudentProject.user_id == current_user.id,
+        True,
     ).first()
 
     if not project:
@@ -1087,7 +1002,7 @@ async def start_quiz_generation_job(
     }
 
     job = GenerationJob(
-        user_id=current_user.id,
+        user_id=(current_user.id if current_user else None),
         project_id=project_id,
         content_id=content_id,
         job_type="quiz",
@@ -1122,13 +1037,13 @@ async def start_quiz_generation_job(
 )
 async def get_generation_job_status(
     job_id: int,
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db),
 ) -> GenerationJobStatusResponse:
     """Retrieve the status of a generation job."""
     job = db.query(GenerationJob).filter(
         GenerationJob.id == job_id,
-        GenerationJob.user_id == current_user.id,
+        True,
     ).first()
 
     if not job:
@@ -1175,7 +1090,7 @@ async def start_essay_generation_job(
     content_id: int,
     request: EssayGenerationJobRequest,
     background_tasks: BackgroundTasks,
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db),
 ) -> JSONResponse:
     """Start an asynchronous essay generation job for a project content."""
@@ -1187,7 +1102,7 @@ async def start_essay_generation_job(
 
     project = db.query(StudentProject).filter(
         StudentProject.id == project_id,
-        StudentProject.user_id == current_user.id,
+        True,
     ).first()
 
     if not project:
@@ -1213,7 +1128,7 @@ async def start_essay_generation_job(
     }
 
     job = GenerationJob(
-        user_id=current_user.id,
+        user_id=(current_user.id if current_user else None),
         project_id=project_id,
         content_id=content_id,
         job_type="essay",
@@ -1251,20 +1166,20 @@ async def start_mind_map_generation_job(
     content_id: int,
     request: MindMapGenerationJobRequest,
     background_tasks: BackgroundTasks,
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db),
 ) -> JSONResponse:
     """Start an asynchronous mind map generation job for a project content."""
     logging.info("[MIND MAP API] Starting mind map generation request: user_id=%s, project_id=%s, content_id=%s", 
-                current_user.id, project_id, content_id)
+                (current_user.id if current_user else None), project_id, content_id)
     
     project = db.query(StudentProject).filter(
         StudentProject.id == project_id,
-        StudentProject.user_id == current_user.id,
+        True,
     ).first()
 
     if not project:
-        logging.warning("[MIND MAP API] Project %s not found for user %s", project_id, current_user.id)
+        logging.warning("[MIND MAP API] Project %s not found for user %s", project_id, (current_user.id if current_user else None))
         raise HTTPException(status_code=404, detail="Project not found")
 
     content = db.query(StudentProjectContent).filter(
@@ -1292,7 +1207,7 @@ async def start_mind_map_generation_job(
                  bool(request.focus), request.include_examples)
 
     job = GenerationJob(
-        user_id=current_user.id,
+        user_id=(current_user.id if current_user else None),
         project_id=project_id,
         content_id=content_id,
         job_type="mind_map",
@@ -1306,7 +1221,7 @@ async def start_mind_map_generation_job(
     db.refresh(job)
 
     logging.info("[MIND MAP API] Created generation job %s for user %s, project %s, content %s", 
-                job.id, current_user.id, project_id, content_id)
+                job.id, (current_user.id if current_user else None), project_id, content_id)
 
     background_tasks.add_task(_process_mind_map_generation_job, job.id)
     logging.debug("[MIND MAP API] Enqueued background task for job %s", job.id)
@@ -1326,18 +1241,15 @@ async def start_mind_map_generation_job(
 async def delete_project_content(
     project_id: int,
     content_id: int,
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db)
 ) -> JSONResponse:
     """Delete content from a student project"""
-    user_id = current_user.id
+    user_id = current_user.id if current_user else None
     logging.warning(f"[STUDENT PROJECT] Deleting content {content_id} from project {project_id} for user: {user_id}")
     
     # Verify the project exists and belongs to the user
-    project = db.query(StudentProject).filter(
-        StudentProject.id == project_id,
-        StudentProject.user_id == user_id
-    ).first()
+    project = db.query(StudentProject).filter(StudentProject.id == project_id).first()
     
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
@@ -1410,18 +1322,15 @@ async def delete_project_content(
 async def add_project_reference(
     project_id: int,
     request: StudentProjectReferenceCreate,
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db)
 ) -> JSONResponse:
     """Add a reference to a quiz/flashcard/essay topic"""
-    user_id = current_user.id
+    user_id = current_user.id if current_user else None
     logging.warning(f"[STUDENT PROJECT] Adding {request.reference_type} reference to project {project_id} for user: {user_id}")
     
     # Verify the project exists and belongs to the user
-    project = db.query(StudentProject).filter(
-        StudentProject.id == project_id,
-        StudentProject.user_id == user_id
-    ).first()
+    project = db.query(StudentProject).filter(StudentProject.id == project_id).first()
     
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
@@ -1513,18 +1422,15 @@ async def delete_project_reference(
     project_id: int,
     reference_type: str,
     topic_id: int,
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db)
 ) -> JSONResponse:
     """Delete a reference from a student project"""
-    user_id = current_user.id
+    user_id = current_user.id if current_user else None
     logging.warning(f"[STUDENT PROJECT] Deleting {reference_type} reference {topic_id} from project {project_id} for user: {user_id}")
     
     # Verify the project exists and belongs to the user
-    project = db.query(StudentProject).filter(
-        StudentProject.id == project_id,
-        StudentProject.user_id == user_id
-    ).first()
+    project = db.query(StudentProject).filter(StudentProject.id == project_id).first()
     
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
@@ -1569,18 +1475,15 @@ async def delete_project_reference(
 @router.get("/student-projects/{project_id}/generated-content", tags=["Student Projects"])
 async def get_project_generated_content(
     project_id: int,
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db)
 ) -> JSONResponse:
     """Get all generated content (quizzes, flashcards, essays) for a specific project"""
-    user_id = current_user.id
+    user_id = current_user.id if current_user else None
     logging.warning(f"[STUDENT PROJECT] Fetching generated content for project: {project_id}")
     
     # Verify project exists and belongs to user
-    project = db.query(StudentProject).filter(
-        StudentProject.id == project_id,
-        StudentProject.user_id == user_id
-    ).first()
+    project = db.query(StudentProject).filter(StudentProject.id == project_id).first()
     
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
@@ -1700,18 +1603,15 @@ async def get_project_generated_content(
 async def get_content_generated_content(
     project_id: int,
     content_id: int,
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db)
 ) -> JSONResponse:
     """Get generated content for a specific content item (PDF) in a project"""
-    user_id = current_user.id
+    user_id = current_user.id if current_user else None
     logging.warning(f"[STUDENT PROJECT] Fetching generated content for content: {content_id} in project: {project_id}")
     
     # Verify project exists and belongs to user
-    project = db.query(StudentProject).filter(
-        StudentProject.id == project_id,
-        StudentProject.user_id == user_id
-    ).first()
+    project = db.query(StudentProject).filter(StudentProject.id == project_id).first()
     
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
@@ -1842,7 +1742,7 @@ async def get_content_generated_content(
 @router.get("/mind-maps/{mind_map_id}", tags=["Student Projects"])
 async def get_mind_map(
     mind_map_id: int,
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db)
 ) -> JSONResponse:
     """Fetch a generated mind map."""
@@ -1851,7 +1751,7 @@ async def get_mind_map(
         .join(StudentProject, MindMap.project_id == StudentProject.id)
         .filter(
             MindMap.id == mind_map_id,
-            StudentProject.user_id == current_user.id,
+            True,
         )
         .first()
     )
@@ -1886,18 +1786,15 @@ async def chat_with_project_pdfs(
     project_id: int,
     message: str = Form(...),
     content_id: Optional[int] = Form(None),  # Optional: chat with specific PDF, or all PDFs if None
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db)
 ) -> JSONResponse:
     """Chat with PDFs in a student project"""
-    user_id = current_user.id
+    user_id = current_user.id if current_user else None
     logging.warning(f"[STUDENT PROJECT] Chat request for project {project_id} from user: {user_id}")
     
     # Verify project exists and belongs to user
-    project = db.query(StudentProject).filter(
-        StudentProject.id == project_id,
-        StudentProject.user_id == user_id
-    ).first()
+    project = db.query(StudentProject).filter(StudentProject.id == project_id).first()
     
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")

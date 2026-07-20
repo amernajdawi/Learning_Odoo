@@ -44,7 +44,7 @@ def generate_share_code(db: Session) -> str:
 async def create_quiz(
     request: URLRequest,
     db: Session = Depends(get_db),
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
 ) -> JSONResponse:
     try:
         # Remove trailing slash if present
@@ -61,7 +61,7 @@ async def create_quiz(
             request.num_questions if request.num_questions and request.num_questions > 0 else None
         )
 
-        feedback_context = collect_feedback_context(db, user_id=current_user.id)
+        feedback_context = collect_feedback_context(db, user_id=(current_user.id if current_user else None))
 
         quiz_data, token_usage = generate_quiz(
             url,
@@ -77,7 +77,7 @@ async def create_quiz(
             subcategory=quiz_data["subcategory"],
             difficulty=request.difficulty,  # Store the difficulty level
             creation_timestamp=datetime.datetime.now(),
-            created_by_user_id=current_user.id
+            created_by_user_id=(current_user.id if current_user else None)
         )
         db.add(quiz_topic)
         db.flush()  # Get the ID of the newly created topic
@@ -97,7 +97,7 @@ async def create_quiz(
         
         # Store token usage
         token_usage_record = TokenUsage(
-            user_id=current_user.id,
+            user_id=(current_user.id if current_user else None),
             generation_type="quiz",
             topic_id=quiz_topic.id,
             input_tokens=token_usage.get("input_tokens", 0),
@@ -134,7 +134,7 @@ async def create_quiz_from_pdf(
     project_id: int = Form(None),  # Optional project ID
     content_id: int = Form(None),  # Optional content ID
     db: Session = Depends(get_db),
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
 ) -> JSONResponse:
     try:
         # Validate difficulty level
@@ -198,7 +198,7 @@ async def create_quiz_from_pdf(
                 num_questions if num_questions and num_questions > 0 else None
             )
 
-            feedback_context = collect_feedback_context(db, user_id=current_user.id)
+            feedback_context = collect_feedback_context(db, user_id=(current_user.id if current_user else None))
 
             quiz_data, token_usage = generate_quiz_from_pdf(
                 temp_file_path,
@@ -216,7 +216,7 @@ async def create_quiz_from_pdf(
                     subcategory=quiz_data["subcategory"],
                     difficulty=difficulty,  # Store the difficulty level
                     creation_timestamp=datetime.datetime.now(),
-                    created_by_user_id=current_user.id
+                    created_by_user_id=(current_user.id if current_user else None)
                 )
                 db.add(quiz_topic)
                 db.flush()  # Get the ID of the newly created topic
@@ -231,7 +231,7 @@ async def create_quiz_from_pdf(
                     category=quiz_data["category"],
                     subcategory=quiz_data["subcategory"],
                     creation_timestamp=datetime.datetime.now(),
-                    created_by_user_id=current_user.id
+                    created_by_user_id=(current_user.id if current_user else None)
                 )
                 db.add(quiz_topic)
                 db.flush()  # Get the ID of the newly created topic
@@ -262,7 +262,7 @@ async def create_quiz_from_pdf(
             
             # Store token usage
             token_usage_record = TokenUsage(
-                user_id=current_user.id,
+                user_id=(current_user.id if current_user else None),
                 generation_type="quiz",
                 topic_id=quiz_topic.id,
                 input_tokens=token_usage.get("input_tokens", 0),
@@ -305,13 +305,13 @@ async def create_quiz_from_pdf(
 
 @router.get("/quiz-topics/my", tags=["Quiz"])
 async def get_my_quiz_topics(
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db)
 ) -> JSONResponse:
     """Get quiz topics for the current authenticated user (from projects + directly generated)"""
     from backend.database.sqlite_dal import StudentProject, StudentProjectQuizReference, QuizAttempt
     
-    user_id = current_user.id
+    user_id = current_user.id if current_user else None
     logging.warning(f"[QUIZ] Fetching user quizzes for user: {user_id}")
     
     quiz_topic_ids = set()
@@ -431,7 +431,7 @@ async def export_quiz_document(
         description="Export format. Allowed values: pdf or docx.",
     ),
     db: Session = Depends(get_db),
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
 ):
     """Export a quiz to PDF or Word for offline sharing."""
     _ = current_user  # Ensures authentication dependency is evaluated
@@ -472,7 +472,7 @@ async def export_quiz_document(
 @router.get("/quiz/{topic_id}/share-code", tags=["Quiz"])
 async def get_share_code_for_quiz(
     topic_id: int,
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db)
 ) -> JSONResponse:
     """Get the share code for a quiz if it exists"""
@@ -516,7 +516,7 @@ async def get_share_code_for_quiz(
 @router.post("/quiz/{topic_id}/generate-share-code", tags=["Quiz"])
 async def generate_share_code_for_quiz(
     topic_id: int,
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db)
 ) -> JSONResponse:
     """Generate a 6-digit share code for a quiz"""
@@ -753,7 +753,7 @@ async def update_quiz_question(
     topic_id: int,
     question_id: int,
     question_data: QuestionUpdate,
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db)
 ) -> JSONResponse:
     """Update a specific quiz question"""
@@ -811,7 +811,7 @@ async def update_quiz_question(
 async def add_quiz_question(
     topic_id: int,
     question_data: QuestionCreate,
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db)
 ) -> JSONResponse:
     """Add a new question to a quiz"""
@@ -864,7 +864,7 @@ async def add_quiz_question(
 async def delete_quiz_question(
     topic_id: int,
     question_id: int,
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db)
 ) -> JSONResponse:
     """Delete a question from a quiz"""
@@ -911,7 +911,7 @@ async def delete_quiz_question(
 @router.get("/quiz/{topic_id}/shared-results", tags=["Quiz"])
 async def get_shared_quiz_results(
     topic_id: int,
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db)
 ) -> JSONResponse:
     """Get all shared quiz results for a quiz (only accessible by creator)"""

@@ -2,7 +2,6 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useAuth } from '@/contexts/AuthContext';
 import { useNotifications } from '@/contexts/NotificationsContext';
 import { studentProjectsApi, type GenerationJobStatus } from '@/lib/api/studentProjects';
 
@@ -53,17 +52,13 @@ const generateCacheId = () => {
 };
 
 export function GenerationJobsProvider({ children }: { children: ReactNode }) {
-  const { user } = useAuth();
   const { addNotification } = useNotifications();
   const queryClient = useQueryClient();
   const [trackedJobs, setTrackedJobs] = useState<TrackedJob[]>([]);
   const jobsRef = useRef<TrackedJob[]>([]);
   const [flashcardTasks, setFlashcardTasks] = useState<ActiveFlashcardTask[]>([]);
 
-  const storageKey = useMemo(
-    () => (user?.id ? `progrezz_generation_jobs_${user.id}` : null),
-    [user?.id]
-  );
+  const storageKey = useMemo(() => 'progrezz_generation_jobs_shared', []);
 
   useEffect(() => {
     jobsRef.current = trackedJobs;
@@ -191,15 +186,9 @@ export function GenerationJobsProvider({ children }: { children: ReactNode }) {
     return () => clearInterval(interval);
   }, [trackedJobs.length, addNotification, queryClient]);
 
-  const userCachePrefix = useMemo(
-    () => (user?.id ? `${FLASHCARD_CACHE_PREFIX}${user.id}_` : null),
-    [user?.id]
-  );
+  const userCachePrefix = useMemo(() => `${FLASHCARD_CACHE_PREFIX}shared_`, []);
 
-  const userCacheIndexKey = useMemo(
-    () => (user?.id ? `${FLASHCARD_CACHE_INDEX_PREFIX}${user.id}` : null),
-    [user?.id]
-  );
+  const userCacheIndexKey = useMemo(() => `${FLASHCARD_CACHE_INDEX_PREFIX}shared`, []);
 
   const persistFlashcardPayload = useCallback(
     (cacheId: string, payload: unknown) => {
@@ -234,9 +223,6 @@ export function GenerationJobsProvider({ children }: { children: ReactNode }) {
 
   const startFlashcardGeneration = useCallback(
     async ({ projectId, contentId, contentName, numCards }: FlashcardTaskInput) => {
-      if (!user?.id) {
-        throw new Error('You must be signed in to generate flashcards.');
-      }
       const cacheId = generateCacheId();
       const startedAt = new Date().toISOString();
       setFlashcardTasks((prev) => [
@@ -301,7 +287,7 @@ export function GenerationJobsProvider({ children }: { children: ReactNode }) {
 
       return run();
     },
-    [addNotification, persistFlashcardPayload, user?.id]
+    [addNotification, persistFlashcardPayload]
   );
 
   const dismissFlashcardTask = useCallback((cacheId: string) => {

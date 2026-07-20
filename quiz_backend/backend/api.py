@@ -76,3 +76,5 @@ try:
     ensure_learning_tables()
 except Exception as exc:  # pragma: no cover - best effort at import time
     print(f"[LEARNING] Warning: could not ensure learning tables at startup: {exc}")
+
+# Single-tenant mode: no shared guest user

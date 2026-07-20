@@ -58,7 +58,8 @@
 - Next.js 16 with App Router
 - TypeScript + Tailwind CSS
 - React Query for data fetching
-- Protected routes with authentication
+- Unified student + teacher surfaces (Student Hub, Courses, Results, Learning)
+- Guest session (no separate login UI for local/demo)
 - Responsive design
 
 ---
@@ -321,6 +322,8 @@ stripe listen --forward-to localhost:8000/payments/webhooks
    - **Backend**: Connect GitHub repo, set root directory to `quiz_backend`
    - **Frontend**: Connect GitHub repo, set root directory to `quiz_frontend`
 
+Student Hub, Courses, and Results are all in `quiz_frontend` — one frontend service is enough.
+
 #### Backend Deployment
 
 1. **Service Setup**:
@@ -404,34 +407,13 @@ railway up
 
 ## 👨‍💼 Admin Dashboard
 
-### Setup
+The admin UI was removed from the single-tenant frontend. Backend `/admin/*` APIs remain available if needed later.
 
-1. **Create Admin Account**:
+Admin status (when using those APIs) is still determined by emails listed in `ADMIN_EMAILS`:
 
-   - Register a new user account at `/register`
-   - Or use an existing account
-
-2. **Set Admin Email**:
-
-   - Add email to `ADMIN_EMAILS` environment variable (comma-separated):
-     ```bash
-     ADMIN_EMAILS=admin@example.com,another-admin@example.com
-     ```
-   - Restart backend to load the new environment variable
-
-3. **Access Dashboard**:
-   - Log in with the admin account
-   - Navigate to "Admin" link in navigation bar
-   - Dashboard will load if you have admin privileges
-
-### Features
-
-- View all users (name, email, account type, status)
-- View quiz statistics per user
-- Overall statistics (total users, Pro users, Free users, Active users, Total quizzes)
-- User management capabilities
-
-**Note**: Admin accounts use the same password as regular user accounts. Admin status is determined by email only.
+```bash
+ADMIN_EMAILS=admin@example.com,another-admin@example.com
+```
 
 ---
 
@@ -439,6 +421,7 @@ railway up
 
 ### Authentication (`/auth`)
 
+Single-tenant mode: the product UI does not use login/register. Auth endpoints may still exist on the backend for legacy/admin use.
 - `POST /auth/register` - Register new user
 - `POST /auth/login` - Login (returns JWT token)
 - `GET /auth/me` - Get current user info

@@ -1,9 +1,7 @@
 'use client';
 
-import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { useRouter } from 'next/navigation';
-import { authApi, AuthResponse, RegisterRequest, UpdateProfileRequest, User } from '@/lib/api/auth';
-import { adminApi } from '@/lib/api/admin';
+import { createContext, useContext, ReactNode } from 'react';
+import type { RegisterRequest, UpdateProfileRequest, User } from '@/lib/api/auth';
 
 interface AuthContextType {
   user: User | null;
@@ -19,132 +17,35 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+/**
+ * Single-tenant mode: no login, no guest JWT, no stored user session.
+ * Auth APIs are stubbed so existing screens keep compiling.
+ */
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [token, setToken] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isAdmin, setIsAdmin] = useState(false);
-  const router = useRouter();
-
-  const checkAdminStatus = async () => {
-    try {
-      const response = await adminApi.checkAdminStatus();
-      setIsAdmin(response.is_admin);
-    } catch (error) {
-      // If check fails, user is not admin
-      setIsAdmin(false);
-    }
-  };
-
-  const logout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-    setToken(null);
-    setUser(null);
-    setIsAdmin(false);
-    router.push('/login');
-  };
-
-  useEffect(() => {
-    // Check for stored token and user
-    const storedToken = localStorage.getItem('token');
-    const storedUserRaw = localStorage.getItem('user');
-
-    if (storedToken && storedUserRaw) {
-      setToken(storedToken);
-      try {
-        const parsedUser: User = JSON.parse(storedUserRaw);
-        setUser(parsedUser);
-        
-        // Verify token is still valid and refresh user data
-        authApi.getCurrentUser(storedToken)
-          .then((freshUser) => {
-            setUser(freshUser);
-            localStorage.setItem('user', JSON.stringify(freshUser));
-            // Check admin status
-            checkAdminStatus();
-          })
-          .catch(() => {
-            // Token invalid, clear storage
-            logout();
-          });
-      } catch (error) {
-        console.error('Failed to parse stored user', error);
-        logout();
+  const value: AuthContextType = {
+    user: null,
+    token: null,
+    isLoading: false,
+    isAdmin: false,
+    isAuthenticated: true,
+    login: async () => {
+      /* no-op */
+    },
+    register: async () => {
+      /* no-op */
+    },
+    updateProfile: async () => {
+      throw new Error('Profiles are disabled in single-tenant mode');
+    },
+    logout: () => {
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
       }
-    }
-    
-    setIsLoading(false);
-  }, []);
-
-  const login = async (email: string, password: string) => {
-    try {
-      const response: AuthResponse = await authApi.login({ email, password });
-      
-      // Store auth data
-      localStorage.setItem('token', response.access_token);
-      localStorage.setItem('user', JSON.stringify(response.user));
-      
-      setToken(response.access_token);
-      setUser(response.user);
-      
-      // Check admin status after login
-      await checkAdminStatus();
-      
-      router.push('/dashboard');
-    } catch (error) {
-      throw error;
-    }
+    },
   };
 
-  const register = async (data: RegisterRequest) => {
-    try {
-      const response: AuthResponse = await authApi.register(data);
-      
-      // Store auth data
-      localStorage.setItem('token', response.access_token);
-      localStorage.setItem('user', JSON.stringify(response.user));
-      
-      setToken(response.access_token);
-      setUser(response.user);
-      
-      // Check admin status after registration
-      await checkAdminStatus();
-      
-      router.push('/dashboard');
-    } catch (error) {
-      throw error;
-    }
-  };
-
-  const updateProfile = async (data: UpdateProfileRequest) => {
-    if (!token) {
-      throw new Error('Not authenticated');
-    }
-
-    const updatedUser = await authApi.updateProfile(token, data);
-    setUser(updatedUser);
-    localStorage.setItem('user', JSON.stringify(updatedUser));
-    return updatedUser;
-  };
-
-  return (
-    <AuthContext.Provider
-      value={{
-        user,
-        token,
-        isLoading,
-        isAdmin,
-        login,
-        register,
-        updateProfile,
-        logout,
-        isAuthenticated: !!user && !!token,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
-  );
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {
@@ -154,4 +55,3 @@ export function useAuth() {
   }
   return context;
 }
-

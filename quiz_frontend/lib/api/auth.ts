@@ -1,4 +1,4 @@
-import apiClient from './client';
+/** Types kept for AuthContext stubs (single-tenant: no login API). */
 
 export type GenderOption = 'male' | 'female' | 'non_binary' | 'prefer_not_to_say' | 'other';
 
@@ -9,17 +9,6 @@ export interface RegisterRequest {
   last_name: string;
   birth_date: string;
   gender: GenderOption;
-}
-
-export interface LoginRequest {
-  email: string;
-  password: string;
-}
-
-export interface AuthResponse {
-  access_token: string;
-  token_type: string;
-  user: User;
 }
 
 export interface SubscriptionInfo {
@@ -46,42 +35,3 @@ export interface User {
 }
 
 export type UpdateProfileRequest = Partial<Pick<User, 'first_name' | 'last_name' | 'birth_date' | 'gender'>>;
-
-export const authApi = {
-  register: async (data: RegisterRequest): Promise<AuthResponse> => {
-    const response = await apiClient.post('/auth/register', data);
-    return response.data;
-  },
-
-  login: async (data: LoginRequest): Promise<AuthResponse> => {
-    const formData = new FormData();
-    formData.append('username', data.email); // OAuth2 uses 'username' field
-    formData.append('password', data.password);
-    
-    const response = await apiClient.post('/auth/login', formData, {
-      headers: {
-        'Content-Type': 'multipart/form-data',
-      },
-    });
-    return response.data;
-  },
-
-  getCurrentUser: async (token: string): Promise<User> => {
-    const response = await apiClient.get('/auth/me', {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    });
-    return response.data;
-  },
-
-  updateProfile: async (token: string, data: UpdateProfileRequest): Promise<User> => {
-    const response = await apiClient.put('/auth/me', data, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    });
-    return response.data;
-  },
-};
-

@@ -40,11 +40,6 @@ export function Footer() {
             <h3 className="text-sm font-semibold text-brand mb-4">Company</h3>
             <ul className="space-y-2">
               <li>
-                <Link href="/pricing" className="text-sm text-[#596078] hover:text-brand">
-                  Pricing
-                </Link>
-              </li>
-              <li>
                 <Link href="/dashboard" className="text-sm text-[#596078] hover:text-brand">
                   Dashboard
                 </Link>

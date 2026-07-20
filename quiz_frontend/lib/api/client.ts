@@ -16,15 +16,16 @@ export const apiClient = axios.create({
   },
 });
 
-// Add token to requests if available
+// Single-tenant: no auth headers. Still strip Content-Type for FormData.
 apiClient.interceptors.request.use(
   (config) => {
     if (typeof window !== 'undefined') {
-      const token = localStorage.getItem('token');
-      if (token) {
-        config.headers.Authorization = `Bearer ${token}`;
+      // Drop any leftover guest tokens from older builds
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      if (config.headers) {
+        delete config.headers.Authorization;
       }
-      // Remove Content-Type header for FormData uploads (let browser set it with boundary)
       if (config.data instanceof FormData) {
         delete config.headers['Content-Type'];
       }
@@ -68,7 +69,7 @@ apiClient.interceptors.response.use(
       
       // Provide more specific error messages
       if (status === 401) {
-        return Promise.reject(new Error('Authentication failed. Please log in again.'));
+        return Promise.reject(new Error('Session expired. Refresh the page to continue.'));
       } else if (status === 403) {
         return Promise.reject(new Error('Access denied. You do not have permission to access this resource.'));
       } else if (status === 404) {

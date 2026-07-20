@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date
 from enum import Enum
 from typing import Optional
 
@@ -13,10 +13,8 @@ from backend.database.sqlite_dal import User, Subscription
 from backend.utils.auth import (
     authenticate_user,
     create_access_token,
-    create_user,
     get_user_by_id,
     verify_token,
-    ACCESS_TOKEN_EXPIRE_MINUTES,
 )
 from backend.utils.admin import get_user_account_type
 from backend.utils.credits import count_monthly_generations
@@ -24,7 +22,7 @@ from backend.config import get_pro_generation_limit
 
 router = APIRouter()
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")
+# Optional by default — missing/invalid tokens fall back to the shared guest user
 optional_oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login", auto_error=False)
 
 
@@ -43,11 +41,6 @@ class UserRegister(BaseModel):
     last_name: str = Field(..., min_length=1, max_length=100)
     birth_date: date
     gender: Gender
-
-
-class UserLogin(BaseModel):
-    email: EmailStr
-    password: str
 
 
 class SubscriptionInfo(BaseModel):
@@ -96,296 +89,21 @@ class UserUpdate(BaseModel):
             user.gender = self.gender.value if isinstance(self.gender, Enum) else self.gender
 
 
-@router.post("/register", response_model=Token, status_code=status.HTTP_201_CREATED)
-async def register(user_data: UserRegister, db: Session = Depends(get_db)):
-    """Register a new user"""
-    try:
-        _validate_birth_date(user_data.birth_date)
-
-        user = create_user(
-            db,
-            user_data.email,
-            user_data.password,
-            first_name=user_data.first_name,
-            last_name=user_data.last_name,
-            birth_date=user_data.birth_date,
-            gender=user_data.gender.value,
-        )
-        
-        # Create access token
-        access_token = create_access_token(
-            data={"sub": user.id, "email": user.email}
-        )
-        
-        return Token(
-            access_token=access_token,
-            token_type="bearer",
-            user=_serialize_user(user, db),
-        )
-    except ValueError as e:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(e),
-        )
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error creating user: {str(e)}",
-        )
-
-
-@router.post("/login", response_model=Token)
-async def login(
-    form_data: OAuth2PasswordRequestForm = Depends(),
-    db: Session = Depends(get_db)
-):
-    """Login and get access token"""
-    user = authenticate_user(db, form_data.username, form_data.password)
-    if not user:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Incorrect email or password",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-    
-    if not user.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="User account is inactive",
-        )
-    
-    # Create access token
-    access_token = create_access_token(
-        data={"sub": user.id, "email": user.email}
-    )
-    
-    return Token(
-        access_token=access_token,
-        token_type="bearer",
-        user=_serialize_user(user, db),
-    )
-
-
-@router.get("/me", response_model=UserResponse)
-async def get_current_user(
-    token: str = Depends(oauth2_scheme),
-    db: Session = Depends(get_db)
-):
-    """Get current authenticated user"""
-    payload = verify_token(token)
-    if payload is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authentication credentials",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-    
-    user_id: str = payload.get("sub")
-    if user_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authentication credentials",
-        )
-    
-    user = get_user_by_id(db, user_id)
-    if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="User not found",
-        )
-    
-    return _serialize_user(user, db)
-
-
-@router.get("/me/subscription", tags=["Subscription"])
-async def get_current_user_subscription(
-    token: str = Depends(oauth2_scheme),
-    db: Session = Depends(get_db)
-) -> JSONResponse:
-    """Get current user's subscription information"""
-    payload = verify_token(token)
-    if payload is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authentication credentials",
-        )
-    
-    user_id: str = payload.get("sub")
-    if user_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authentication credentials",
-        )
-    
-    user = get_user_by_id(db, user_id)
-    if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="User not found",
-        )
-    
-    # Get active subscription
-    active_subscription = db.query(Subscription).filter(
-        Subscription.user_id == user_id,
-        Subscription.status == "active"
-    ).first()
-    
-    if active_subscription:
-        # Map plan_type for display: "premium" -> "pro", keep others as is
-        display_plan_type = active_subscription.plan_type
-        if display_plan_type == "premium":
-            display_plan_type = "pro"
-        elif display_plan_type == "unknown":
-            # Default to "pro" for active subscriptions with unknown plan type
-            display_plan_type = "pro"
-
-        pro_monthly_limit = get_pro_generation_limit()
-        monthly_generations = count_monthly_generations(db, user, active_subscription)
-        remaining_generations = max(0, pro_monthly_limit - monthly_generations)
-
-        subscription_info = SubscriptionInfo(
-            plan_type=display_plan_type,
-            status=active_subscription.status,
-            current_period_end=active_subscription.current_period_end.isoformat() if active_subscription.current_period_end else None,
-            cancel_at_period_end=active_subscription.cancel_at_period_end,
-            monthly_generations=monthly_generations,
-            remaining_generations=remaining_generations,
-            monthly_limit=pro_monthly_limit,
-        )
-        
-        return JSONResponse(
-            content={
-                "has_subscription": True,
-                "plan_type": display_plan_type,
-                "status": active_subscription.status,
-                "current_period_end": active_subscription.current_period_end.isoformat() if active_subscription.current_period_end else None,
-                "cancel_at_period_end": active_subscription.cancel_at_period_end,
-                "stripe_subscription_id": active_subscription.stripe_subscription_id,
-                "monthly_generations": monthly_generations,
-                "remaining_generations": remaining_generations,
-                "monthly_limit": pro_monthly_limit,
-            },
-            headers={"Content-Type": "application/json; charset=utf-8"}
-        )
-    else:
-        return JSONResponse(
-            content={
-                "has_subscription": False,
-                "plan_type": None,
-                "status": None,
-            },
-            headers={"Content-Type": "application/json; charset=utf-8"}
-        )
-
-
-@router.put("/me", response_model=UserResponse)
-async def update_current_user(
-    update_data: UserUpdate,
-    token: str = Depends(oauth2_scheme),
-    db: Session = Depends(get_db)
-):
-    payload = verify_token(token)
-    if payload is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authentication credentials",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    user_id: str = payload.get("sub")
-    if user_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authentication credentials",
-        )
-
-    user = get_user_by_id(db, user_id)
-    if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="User not found",
-        )
-
-    if update_data.birth_date is not None:
-        _validate_birth_date(update_data.birth_date)
-
-    update_data.apply(user)
-    db.add(user)
-    db.commit()
-    db.refresh(user)
-
-    return _serialize_user(user, db)
-
-
-# Optional dependency to get current user
-async def get_optional_current_user_dependency(
-    token: Optional[str] = Depends(optional_oauth2_scheme),
-    db: Session = Depends(get_db)
-) -> Optional[User]:
-    if not token:
-        return None
-
-    payload = verify_token(token)
-    if payload is None:
-        return None
-
-    user_id: Optional[str] = payload.get("sub")
-    if not user_id:
-        return None
-
-    user = get_user_by_id(db, user_id)
-    return user
-
-
-# Dependency to get current user
-async def get_current_user_dependency(
-    token: str = Depends(oauth2_scheme),
-    db: Session = Depends(get_db)
-) -> User:
-    """Dependency to get current authenticated user"""
-    payload = verify_token(token)
-    if payload is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authentication credentials",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-    
-    user_id: str = payload.get("sub")
-    if user_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authentication credentials",
-        )
-    
-    user = get_user_by_id(db, user_id)
-    if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="User not found",
-        )
-    
-    return user
-
-
 def _serialize_user(user: User, db: Session) -> UserResponse:
     """Serialize user with subscription information"""
     account_type = get_user_account_type(user)
-    
-    # Get active subscription
+
     active_subscription = db.query(Subscription).filter(
         Subscription.user_id == user.id,
-        Subscription.status == "active"
+        Subscription.status == "active",
     ).first()
-    
+
     subscription_info = None
     if active_subscription:
-        # Map plan_type for display: "premium" -> "pro", keep others as is
         display_plan_type = active_subscription.plan_type
         if display_plan_type == "premium":
             display_plan_type = "pro"
         elif display_plan_type == "unknown":
-            # Default to "pro" for active subscriptions with unknown plan type
             display_plan_type = "pro"
 
         pro_monthly_limit = get_pro_generation_limit()
@@ -395,13 +113,17 @@ def _serialize_user(user: User, db: Session) -> UserResponse:
         subscription_info = SubscriptionInfo(
             plan_type=display_plan_type,
             status=active_subscription.status,
-            current_period_end=active_subscription.current_period_end.isoformat() if active_subscription.current_period_end else None,
+            current_period_end=(
+                active_subscription.current_period_end.isoformat()
+                if active_subscription.current_period_end
+                else None
+            ),
             cancel_at_period_end=active_subscription.cancel_at_period_end,
             monthly_generations=monthly_generations,
             remaining_generations=remaining_generations,
             monthly_limit=pro_monthly_limit,
         )
-    
+
     return UserResponse(
         id=user.id,
         email=user.email,
@@ -432,3 +154,148 @@ def _validate_birth_date(birth_date_value: date) -> None:
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="You must be at least 13 years old to register",
         )
+
+
+async def get_current_user_dependency(
+    token: Optional[str] = Depends(optional_oauth2_scheme),
+    db: Session = Depends(get_db),
+) -> Optional[User]:
+    """
+    Single-tenant mode: no required user.
+    A valid Bearer token still resolves to that user (admin/legacy);
+    otherwise returns None — product routes must tolerate anonymous access.
+    """
+    if not token:
+        return None
+    payload = verify_token(token)
+    if not payload:
+        return None
+    user_id = payload.get("sub")
+    if not user_id:
+        return None
+    user = get_user_by_id(db, user_id)
+    if user and user.is_active:
+        return user
+    return None
+
+
+async def get_optional_current_user_dependency(
+    token: Optional[str] = Depends(optional_oauth2_scheme),
+    db: Session = Depends(get_db),
+) -> Optional[User]:
+    return await get_current_user_dependency(token=token, db=db)
+
+
+@router.post("/guest")
+async def guest_session():
+    """Removed in single-tenant mode — no guest accounts."""
+    raise HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail="Guest sessions are disabled. This app runs without user accounts.",
+    )
+
+
+@router.post("/register", status_code=status.HTTP_410_GONE)
+async def register(user_data: UserRegister):
+    """Registration disabled in single-tenant mode."""
+    _ = user_data
+    raise HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail="Registration is disabled. This app runs without user accounts.",
+    )
+
+
+@router.post("/login", status_code=status.HTTP_410_GONE)
+async def login(form_data: OAuth2PasswordRequestForm = Depends()):
+    """Login disabled in single-tenant mode."""
+    _ = form_data
+    raise HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail="Login is disabled. This app runs without user accounts.",
+    )
+
+
+@router.get("/me")
+async def get_current_user(
+    current_user: Optional[User] = Depends(get_current_user_dependency),
+    db: Session = Depends(get_db),
+):
+    """No authenticated user in single-tenant mode."""
+    if not current_user:
+        return JSONResponse(
+            content={"authenticated": False, "user": None},
+            headers={"Content-Type": "application/json; charset=utf-8"},
+        )
+    return _serialize_user(current_user, db)
+
+
+@router.get("/me/subscription", tags=["Subscription"])
+async def get_current_user_subscription(
+    current_user: Optional[User] = Depends(get_current_user_dependency),
+    db: Session = Depends(get_db),
+) -> JSONResponse:
+    """Subscription info — always free/unlimited in single-tenant mode."""
+    if not current_user:
+        return JSONResponse(
+            content={
+                "has_subscription": False,
+                "plan_type": None,
+                "status": None,
+                "unlimited": True,
+            },
+            headers={"Content-Type": "application/json; charset=utf-8"},
+        )
+
+    active_subscription = db.query(Subscription).filter(
+        Subscription.user_id == current_user.id,
+        Subscription.status == "active",
+    ).first()
+
+    if active_subscription:
+        display_plan_type = active_subscription.plan_type
+        if display_plan_type == "premium":
+            display_plan_type = "pro"
+        elif display_plan_type == "unknown":
+            display_plan_type = "pro"
+
+        pro_monthly_limit = get_pro_generation_limit()
+        monthly_generations = count_monthly_generations(db, current_user, active_subscription)
+        remaining_generations = max(0, pro_monthly_limit - monthly_generations)
+
+        return JSONResponse(
+            content={
+                "has_subscription": True,
+                "plan_type": display_plan_type,
+                "status": active_subscription.status,
+                "current_period_end": (
+                    active_subscription.current_period_end.isoformat()
+                    if active_subscription.current_period_end
+                    else None
+                ),
+                "cancel_at_period_end": active_subscription.cancel_at_period_end,
+                "stripe_subscription_id": active_subscription.stripe_subscription_id,
+                "monthly_generations": monthly_generations,
+                "remaining_generations": remaining_generations,
+                "monthly_limit": pro_monthly_limit,
+            },
+            headers={"Content-Type": "application/json; charset=utf-8"},
+        )
+
+    return JSONResponse(
+        content={
+            "has_subscription": False,
+            "plan_type": None,
+            "status": None,
+            "unlimited": True,
+        },
+        headers={"Content-Type": "application/json; charset=utf-8"},
+    )
+
+
+@router.put("/me", status_code=status.HTTP_410_GONE)
+async def update_current_user(update_data: UserUpdate):
+    _ = update_data
+    raise HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail="Profile updates are disabled. This app runs without user accounts.",
+    )

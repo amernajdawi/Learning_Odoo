@@ -25,7 +25,7 @@ router = APIRouter()
 async def create_essay_qa(
     request: EssayQARequest,
     db: Session = Depends(get_db),
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
 ) -> JSONResponse:
     try:
         # Remove trailing slash if present
@@ -38,7 +38,7 @@ async def create_essay_qa(
                 detail="Invalid difficulty level. Choose from: easy, medium, hard",
             )
 
-        feedback_context = collect_feedback_context(db, user_id=current_user.id)
+        feedback_context = collect_feedback_context(db, user_id=(current_user.id if current_user else None))
 
         essay_qa_data, token_usage = generate_essay_qa(
             url,
@@ -56,7 +56,7 @@ async def create_essay_qa(
                 subcategory=essay_qa_data["subcategory"],
                 difficulty=request.difficulty,  # Store the difficulty level
                 creation_timestamp=datetime.datetime.now(),
-                created_by_user_id=current_user.id,
+                created_by_user_id=(current_user.id if current_user else None),
             )
             db.add(essay_qa_topic)
             db.flush()  # Get the ID of the newly created topic
@@ -71,7 +71,7 @@ async def create_essay_qa(
                 category=essay_qa_data["category"],
                 subcategory=essay_qa_data["subcategory"],
                 creation_timestamp=datetime.datetime.now(),
-                created_by_user_id=current_user.id,
+                created_by_user_id=(current_user.id if current_user else None),
             )
             db.add(essay_qa_topic)
             db.flush()  # Get the ID of the newly created topic
@@ -91,7 +91,7 @@ async def create_essay_qa(
         
         # Store token usage
         token_usage_record = TokenUsage(
-            user_id=current_user.id,
+            user_id=(current_user.id if current_user else None),
             generation_type="essay_qa",
             topic_id=essay_qa_topic.id,
             input_tokens=token_usage.get("input_tokens", 0),
@@ -128,7 +128,7 @@ async def create_essay_qa_from_pdf(
     project_id: Optional[int] = Form(None),  # Optional project ID
     content_id: Optional[int] = Form(None),  # Optional content ID
     db: Session = Depends(get_db),
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
 ) -> JSONResponse:
     try:
         # Validate difficulty level
@@ -187,7 +187,7 @@ async def create_essay_qa_from_pdf(
                 temp_file_path = temp_file.name
             
         try:
-            feedback_context = collect_feedback_context(db, user_id=current_user.id)
+            feedback_context = collect_feedback_context(db, user_id=(current_user.id if current_user else None))
 
             # Generate Essay QA from the PDF
             essay_qa_data, token_usage = generate_essay_qa_from_pdf(
@@ -206,7 +206,7 @@ async def create_essay_qa_from_pdf(
                     subcategory=essay_qa_data["subcategory"],
                     difficulty=difficulty,  # Store the difficulty level
                     creation_timestamp=datetime.datetime.now(),
-                    created_by_user_id=current_user.id,
+                    created_by_user_id=(current_user.id if current_user else None),
                 )
                 db.add(essay_qa_topic)
                 db.flush()  # Get the ID of the newly created topic
@@ -221,7 +221,7 @@ async def create_essay_qa_from_pdf(
                     category=essay_qa_data["category"],
                     subcategory=essay_qa_data["subcategory"],
                     creation_timestamp=datetime.datetime.now(),
-                    created_by_user_id=current_user.id,
+                    created_by_user_id=(current_user.id if current_user else None),
                 )
                 db.add(essay_qa_topic)
                 db.flush()  # Get the ID of the newly created topic
@@ -256,7 +256,7 @@ async def create_essay_qa_from_pdf(
             
             # Store token usage
             token_usage_record = TokenUsage(
-                user_id=current_user.id,
+                user_id=(current_user.id if current_user else None),
                 generation_type="essay_qa",
                 topic_id=essay_qa_topic.id,
                 input_tokens=token_usage.get("input_tokens", 0),
@@ -297,7 +297,7 @@ async def create_essay_qa_from_pdf(
 
 @router.get("/essay-qa-topics/my", tags=["EssayQA"])
 async def get_my_essay_qa_topics(
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db)
 ) -> JSONResponse:
     """Get essay QA topics for the current authenticated user (from projects + all recent)"""
@@ -308,7 +308,7 @@ async def get_my_essay_qa_topics(
         EssayQATopic,
     )
     
-    user_id = current_user.id
+    user_id = current_user.id if current_user else None
     logging.warning(f"[ESSAY] Fetching user essays for user: {user_id}")
     
     essay_topic_ids = set()
@@ -614,15 +614,15 @@ async def store_essay_answers(
 
 @router.get("/essay-answers/{user_id}", tags=["EssayQA"])
 async def get_user_essay_answers(user_id: str, db: Session = Depends(get_db)) -> JSONResponse:
-    """Get all essay answers for a specific user with feedback and scores"""
+    """Get essay answers. Single-tenant: pass 'all' (or any id) to list everything."""
     from backend.database.sqlite_dal import EssayAnswer, EssayQATopic, EssayQAQuestion
     
-    # Get all essay answers for the user, excluding individual question answers (only get combined feedback)
-    # We'll group by essay_topic_id and get the combined feedback (question_index=-1)
-    answers = db.query(EssayAnswer).filter(
-        EssayAnswer.user_id == user_id,
+    query = db.query(EssayAnswer).filter(
         EssayAnswer.question_index == -1  # Only get combined feedback records
-    ).order_by(EssayAnswer.timestamp.desc()).all()
+    )
+    if user_id not in (None, "", "all", "anonymous"):
+        query = query.filter(EssayAnswer.user_id == user_id)
+    answers = query.order_by(EssayAnswer.timestamp.desc()).all()
     
     # Get topic details for each answer
     answers_with_details = []

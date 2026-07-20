@@ -1,7 +1,6 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { useAuth } from '@/contexts/AuthContext';
 
 export type AppNotificationType = 'quiz' | 'flashcards' | 'essay' | 'mind_map' | 'info';
 
@@ -44,11 +43,10 @@ const generateId = () => {
 };
 
 export function NotificationsProvider({ children }: { children: ReactNode }) {
-  const { user } = useAuth();
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [hasHydrated, setHasHydrated] = useState(false);
 
-  const storageKey = useMemo(() => (user?.id ? `progrezz_notifications_${user.id}` : null), [user?.id]);
+  const storageKey = useMemo(() => 'progrezz_notifications_shared', []);
 
   // Hydrate notifications when user changes
   useEffect(() => {

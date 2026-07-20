@@ -1,3 +1,5 @@
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
@@ -11,7 +13,7 @@ from sqlalchemy import func
 router = APIRouter()
 
 
-def require_admin(current_user: User = Depends(get_current_user_dependency)) -> User:
+def require_admin(current_user: Optional[User] = Depends(get_current_user_dependency)) -> User:
     """
     Dependency to ensure the current user is an admin.
     """
@@ -51,7 +53,7 @@ async def get_all_users(
 
 @router.get("/admin/check", tags=["Admin"])
 async def check_admin_status(
-    current_user: User = Depends(get_current_user_dependency)
+    current_user: Optional[User] = Depends(get_current_user_dependency)
 ) -> JSONResponse:
     """
     Check if the current user is an admin.

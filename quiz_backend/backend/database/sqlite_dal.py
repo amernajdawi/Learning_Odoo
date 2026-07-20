@@ -213,7 +213,7 @@ class EssayAnswer(Base):
 
     id = Column(Integer, primary_key=True)
     essay_topic_id = Column(Integer, ForeignKey("Essay_qa_topics.id"), nullable=False)
-    user_id = Column(String, ForeignKey("users.id"), nullable=False)
+    user_id = Column(String, ForeignKey("users.id"), nullable=True)
     question_index = Column(Integer, nullable=False)
     user_answer = Column(Text, nullable=False)
     timestamp = Column(DateTime, default=datetime.datetime.now)
@@ -231,7 +231,7 @@ class MindMap(Base):
     __tablename__ = "mind_maps"
 
     id = Column(Integer, primary_key=True)
-    user_id = Column(String(255), ForeignKey("users.id"), nullable=False)
+    user_id = Column(String(255), ForeignKey("users.id"), nullable=True)
     project_id = Column(Integer, ForeignKey("student_projects.id"), nullable=False)
     content_id = Column(Integer, ForeignKey("student_project_contents.id"), nullable=True)
     title = Column(String, nullable=False)
@@ -259,7 +259,7 @@ class StudentProject(Base):
     __tablename__ = "student_projects"
 
     id = Column(Integer, primary_key=True)
-    user_id = Column(String, ForeignKey("users.id"), nullable=False)  # Firebase UID
+    user_id = Column(String, ForeignKey("users.id"), nullable=True)  # optional in single-tenant mode
     name = Column(String, nullable=False)
     description = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.datetime.now)
@@ -354,7 +354,7 @@ class GenerationJob(Base):
     __tablename__ = "generation_jobs"
 
     id = Column(Integer, primary_key=True)
-    user_id = Column(String(255), ForeignKey("users.id"), nullable=False)
+    user_id = Column(String(255), ForeignKey("users.id"), nullable=True)
     project_id = Column(Integer, ForeignKey("student_projects.id"), nullable=False)
     content_id = Column(Integer, ForeignKey("student_project_contents.id"), nullable=True)
     job_type = Column(String(50), nullable=False)
@@ -378,7 +378,7 @@ class TokenUsage(Base):
     __tablename__ = "token_usage"
 
     id = Column(Integer, primary_key=True)
-    user_id = Column(String(255), ForeignKey("users.id"), nullable=False)
+    user_id = Column(String(255), ForeignKey("users.id"), nullable=True)
     generation_type = Column(String(50), nullable=False)  # quiz, flashcard, essay_qa, mind_map
     topic_id = Column(Integer, nullable=True)  # ID of the generated content
     input_tokens = Column(Integer, nullable=False)
@@ -410,7 +410,7 @@ class LearningSession(Base):
     __tablename__ = "learning_sessions"
 
     id = Column(Integer, primary_key=True)
-    user_id = Column(String(255), ForeignKey("users.id"), nullable=False)
+    user_id = Column(String(255), ForeignKey("users.id"), nullable=True)
     title = Column(String(255), nullable=False, default="Learning session")
     topic_focus = Column(String(255), nullable=True)
     # Rolling notebook so the tutor never forgets progress across long voice sessions

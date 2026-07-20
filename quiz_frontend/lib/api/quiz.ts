@@ -1,5 +1,8 @@
 import apiClient from './client';
-import { URLRequest, QuizData, Topic } from '../types';
+import { URLRequest, QuizData, Topic, QuizQuestion } from '../types';
+
+export type { QuizQuestion };
+export type QuizDetail = QuizData;
 
 export const quizApi = {
   generateFromURL: async (request: URLRequest): Promise<QuizData> => {
@@ -94,17 +97,31 @@ export const quizApi = {
     attempts: Array<{
       id: number;
       participant_name: string;
+      participant_first_name?: string;
+      participant_last_name?: string;
+      participant_email?: string;
       timestamp: string;
       score: number;
       total_questions: number;
       percentage_score: number;
       time_taken_seconds: number;
       ai_feedback?: string;
+      user_answers?: number[];
+      correct_answers?: number[];
+      question_performance?: Array<{
+        question_id: number;
+        user_answer: number;
+        correct_answer: number;
+        is_correct: boolean;
+      }>;
     }>;
   }> => {
     const response = await apiClient.get(`/quiz/${topicId}/shared-results`);
     return response.data;
   },
+
+  /** Alias used by Courses/Results pages (same as getSharedQuizResults). */
+  getSharedResults: async (topicId: number) => quizApi.getSharedQuizResults(topicId),
 
   updateQuestion: async (
     topicId: number,

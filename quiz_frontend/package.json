@@ -21,7 +21,8 @@
     "react-dom": "19.2.0",
     "react-hook-form": "^7.66.0",
     "reactflow": "^11.11.4",
-    "zod": "^4.1.12"
+    "zod": "^4.1.12",
+    "framer-motion": "^12.23.26"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",

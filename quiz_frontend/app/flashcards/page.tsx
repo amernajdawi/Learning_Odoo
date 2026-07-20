@@ -9,7 +9,6 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Alert } from '@/components/ui/Alert';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { LimitReachedModal } from '@/components/LimitReachedModal';
 import { flashcardApi } from '@/lib/api/flashcards';
 import { useRouter } from 'next/navigation';
 import { Upload, Link as LinkIcon } from 'lucide-react';
@@ -21,13 +20,8 @@ function FlashcardsPageContent() {
   const [url, setUrl] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [numCards, setNumCards] = useState(10);
-  const [showLimitModal, setShowLimitModal] = useState(false);
 
-  const { isAuthenticated, user } = useAuth();
-  
-  // Check if user has reached their free token limit (only for free users)
-  const isPro = user?.account_type === 'pro' || user?.subscription?.status === 'active';
-  const hasReachedLimit = !isPro && user && typeof user.free_tokens === 'number' && user.free_tokens === 0;
+  const { isAuthenticated } = useAuth();
 
   const generateMutation = useMutation({
     mutationFn: async () => {
@@ -43,12 +37,6 @@ function FlashcardsPageContent() {
     },
     onSuccess: (data) => {
       router.push(`/flashcards/view?data=${encodeURIComponent(JSON.stringify(data))}`);
-    },
-    onError: (error: any) => {
-      // Check if it's a payment required error (402) or token limit error
-      if (error?.response?.status === 402 || error?.message?.toLowerCase().includes('payment') || error?.message?.toLowerCase().includes('upgrade')) {
-        setShowLimitModal(true);
-      }
     },
   });
   
@@ -76,25 +64,11 @@ function FlashcardsPageContent() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    
-    // Check if user has reached limit before submitting
-    if (hasReachedLimit) {
-      setShowLimitModal(true);
-      return;
-    }
-    
     generateMutation.mutate();
   };
 
   return (
     <Layout>
-      {/* Limit Reached Modal */}
-      <LimitReachedModal
-        isOpen={showLimitModal}
-        onClose={() => setShowLimitModal(false)}
-        contentType="flashcard"
-      />
-
       <div className="px-4 sm:px-6 lg:px-8">
         <div className="max-w-3xl mx-auto">
           <h1 className="text-3xl font-bold text-gray-900 mb-8">Create Flashcards</h1>

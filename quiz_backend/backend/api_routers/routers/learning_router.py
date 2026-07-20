@@ -205,7 +205,7 @@ async def list_modes():
 
 @router.get("/sessions")
 async def list_sessions(
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db),
 ):
     ensure_learning_tables()
@@ -221,13 +221,13 @@ async def list_sessions(
 @router.post("/sessions", status_code=status.HTTP_201_CREATED)
 async def create_session(
     body: CreateSessionRequest,
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db),
 ):
     ensure_learning_tables()
     title = (body.title or "Learning session").strip() or "Learning session"
     session = LearningSession(
-        user_id=current_user.id,
+        user_id=(current_user.id if current_user else None),
         title=title[:255],
         topic_focus=body.topic_focus or None,
         understanding_level=initial_mode(),
@@ -242,7 +242,7 @@ async def create_session(
 @router.get("/sessions/{session_id}")
 async def get_session(
     session_id: int,
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db),
 ):
     ensure_learning_tables()
@@ -255,7 +255,7 @@ async def get_session(
 @router.delete("/sessions/{session_id}")
 async def delete_session(
     session_id: int,
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db),
 ):
     ensure_learning_tables()
@@ -275,7 +275,7 @@ async def delete_session(
 async def upload_documents(
     session_id: int,
     pdf_files: List[UploadFile] = File(...),
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db),
 ):
     ensure_learning_tables()
@@ -328,7 +328,7 @@ async def upload_documents(
 async def chat(
     session_id: int,
     body: ChatRequest,
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db),
 ):
     ensure_learning_tables()
@@ -416,7 +416,7 @@ async def chat_form(
     session_id: int,
     message: str = Form(...),
     source: str = Form("text"),
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db),
 ):
     if source not in ("text", "voice"):

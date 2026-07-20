@@ -4,7 +4,6 @@ import { useQuery } from '@tanstack/react-query';
 import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
-import { useAuth } from '@/contexts/AuthContext';
 import { Layout } from '@/components/Layout';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
@@ -34,9 +33,6 @@ import {
 } from 'lucide-react';
 
 function DashboardPageContent() {
-  // Get user ID from auth context
-  const { user } = useAuth();
-  const userId = user?.id || null;
   const router = useRouter();
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
@@ -46,40 +42,27 @@ function DashboardPageContent() {
 
   // Check if onboarding should be shown on mount
   useEffect(() => {
-    if (user && shouldShowOnboarding()) {
-      // Small delay to ensure page is loaded
+    if (shouldShowOnboarding()) {
       const timer = setTimeout(() => {
         setShowOnboarding(true);
       }, 500);
       return () => clearTimeout(timer);
     }
-  }, [user]);
+  }, []);
 
   const { data: analytics, isLoading, error } = useQuery({
-    queryKey: ['user-analytics', userId],
-    queryFn: () => {
-      if (!userId) throw new Error('User not authenticated');
-      return attemptApi.getUserAnalytics(userId);
-    },
-    enabled: !!userId,
+    queryKey: ['user-analytics'],
+    queryFn: () => attemptApi.getUserAnalytics(),
   });
 
   const { data: history } = useQuery({
-    queryKey: ['user-history', userId],
-    queryFn: () => {
-      if (!userId) throw new Error('User not authenticated');
-      return attemptApi.getUserHistory(userId);
-    },
-    enabled: !!userId,
+    queryKey: ['user-history'],
+    queryFn: () => attemptApi.getUserHistory(),
   });
 
   const { data: essayAnswers } = useQuery({
-    queryKey: ['essay-answers', userId],
-    queryFn: () => {
-      if (!userId) throw new Error('User not authenticated');
-      return essayApi.getUserAnswers(userId);
-    },
-    enabled: !!userId,
+    queryKey: ['essay-answers'],
+    queryFn: () => essayApi.getUserAnswers('all'),
   });
 
   // Calculate combined statistics

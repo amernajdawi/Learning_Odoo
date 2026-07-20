@@ -14,11 +14,13 @@ from backend.database.sqlite_dal import (
 )
 
 
-def is_admin_user(user: User) -> bool:
+def is_admin_user(user: User | None) -> bool:
     """
     Check if a user is an admin.
     Admin emails are specified in ADMIN_EMAILS environment variable (comma-separated).
     """
+    if not user or not getattr(user, "email", None):
+        return False
     admin_emails_env = os.getenv("ADMIN_EMAILS", "")
     if not admin_emails_env:
         return False

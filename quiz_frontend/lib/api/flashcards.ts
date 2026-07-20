@@ -47,3 +47,8 @@ export const flashcardApi = {
   },
 };
 
+/** Alias used by Courses GenerationPanel. */
+export const flashcardsApi = {
+  getByTopic: flashcardApi.getFlashcards,
+};
+

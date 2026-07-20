@@ -25,13 +25,13 @@ router = APIRouter()
 async def create_flashcards(
     request: FlashcardRequest,
     db: Session = Depends(get_db),
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
 ) -> JSONResponse:
     try:
         # Remove trailing slash if present
         url = str(request.url).rstrip("/")
 
-        feedback_context = collect_feedback_context(db, user_id=current_user.id)
+        feedback_context = collect_feedback_context(db, user_id=(current_user.id if current_user else None))
 
         flashcard_data, token_usage = generate_flashcards(
             url,
@@ -48,7 +48,7 @@ async def create_flashcards(
                 subcategory=flashcard_data["subcategory"],
                 difficulty="medium",  # Default difficulty for flashcards
                 creation_timestamp=datetime.datetime.now(),
-                created_by_user_id=current_user.id,
+                created_by_user_id=(current_user.id if current_user else None),
             )
             db.add(flashcard_topic)
             db.flush()  # Get the ID of the newly created topic
@@ -63,7 +63,7 @@ async def create_flashcards(
                 category=flashcard_data["category"],
                 subcategory=flashcard_data["subcategory"],
                 creation_timestamp=datetime.datetime.now(),
-                created_by_user_id=current_user.id,
+                created_by_user_id=(current_user.id if current_user else None),
             )
             db.add(flashcard_topic)
             db.flush()  # Get the ID of the newly created topic
@@ -83,7 +83,7 @@ async def create_flashcards(
         
         # Store token usage
         token_usage_record = TokenUsage(
-            user_id=current_user.id,
+            user_id=(current_user.id if current_user else None),
             generation_type="flashcard",
             topic_id=flashcard_topic.id,
             input_tokens=token_usage.get("input_tokens", 0),
@@ -119,7 +119,7 @@ async def create_flashcards_from_pdf(
     project_id: Optional[int] = Form(None),  # Optional project ID
     content_id: Optional[int] = Form(None),  # Optional content ID
     db: Session = Depends(get_db),
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
 ) -> JSONResponse:
     try:
         temp_file_path = None
@@ -190,11 +190,11 @@ async def create_flashcards_from_pdf(
             if not feedback_context:
                 feedback_context = collect_feedback_context(
                     db,
-                    user_id=current_user.id,
+                    user_id=(current_user.id if current_user else None),
                     quiz_topic_ids=scoped_topic_ids or None,
                 )
             if not feedback_context:
-                feedback_context = collect_feedback_context(db, user_id=current_user.id)
+                feedback_context = collect_feedback_context(db, user_id=(current_user.id if current_user else None))
 
             # Generate flashcards from the PDF
             flashcard_data, token_usage = generate_flashcards_from_pdf(
@@ -211,7 +211,7 @@ async def create_flashcards_from_pdf(
                     subcategory=flashcard_data["subcategory"],
                     difficulty="medium",  # Default difficulty for flashcards
                     creation_timestamp=datetime.datetime.now(),
-                    created_by_user_id=current_user.id,
+                    created_by_user_id=(current_user.id if current_user else None),
                 )
                 db.add(flashcard_topic)
                 db.flush()  # Get the ID of the newly created topic
@@ -224,7 +224,7 @@ async def create_flashcards_from_pdf(
                     category=flashcard_data["category"],
                     subcategory=flashcard_data["subcategory"],
                     creation_timestamp=datetime.datetime.now(),
-                    created_by_user_id=current_user.id,
+                    created_by_user_id=(current_user.id if current_user else None),
                 )
                 db.add(flashcard_topic)
                 db.flush()  # Get the ID of the newly created topic
@@ -259,7 +259,7 @@ async def create_flashcards_from_pdf(
             
             # Store token usage
             token_usage_record = TokenUsage(
-                user_id=current_user.id,
+                user_id=(current_user.id if current_user else None),
                 generation_type="flashcard",
                 topic_id=flashcard_topic.id,
                 input_tokens=token_usage.get("input_tokens", 0),
@@ -300,7 +300,7 @@ async def create_flashcards_from_pdf(
 
 @router.get("/flashcard-topics/my", tags=["Flashcards"])
 async def get_my_flashcard_topics(
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db)
 ) -> JSONResponse:
     """Get flashcard topics for the current authenticated user (from projects + all recent)"""
@@ -310,7 +310,7 @@ async def get_my_flashcard_topics(
         FlashcardTopic,
     )
     
-    user_id = current_user.id
+    user_id = current_user.id if current_user else None
     logging.warning(f"[FLASHCARD] Fetching user flashcards for user: {user_id}")
     
     flashcard_topic_ids = set()

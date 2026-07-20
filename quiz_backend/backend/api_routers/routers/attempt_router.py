@@ -372,29 +372,15 @@ async def get_detailed_quiz_attempts(topic_id: int, db: Session = Depends(get_db
     )
 
 
+@router.get("/quiz-history", tags=["Attempts"])
 @router.get("/user-quiz-history/{user_id}", tags=["Attempts"])
-async def get_user_quiz_history(user_id: str, db: Session = Depends(get_db)) -> JSONResponse:
-    """Get detailed quiz history for a specific user"""
-    logging.warning(f"[QUIZ HISTORY] Fetching for user_id: {user_id}")
-    # Check if user exists, if not create them
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user:
-        logging.warning(f"[QUIZ HISTORY] User not found, creating new user: {user_id}")
-        user = User(
-            id=user_id,
-            email=f"user_{user_id}@example.com",  # Placeholder email
-            firebase_uid=user_id,  # Store the Firebase UID
-            is_active=True,
-            created_at=datetime.datetime.now(),
-            updated_at=datetime.datetime.now()
-        )
-        db.add(user)
-        db.commit()
-        db.refresh(user)
-    
-    # Get all attempts for the user
-    attempts = db.query(QuizAttempt).filter(QuizAttempt.user_id == user_id).order_by(QuizAttempt.timestamp.desc()).all()
-    logging.warning(f"[QUIZ HISTORY] Found {len(attempts)} attempts for user_id: {user_id}")
+async def get_user_quiz_history(user_id: str | None = None, db: Session = Depends(get_db)) -> JSONResponse:
+    """Get quiz history for the whole tenant (single-tenant: ignores user_id)."""
+    _ = user_id
+    logging.info("[QUIZ HISTORY] Fetching all attempts (single-tenant)")
+
+    attempts = db.query(QuizAttempt).order_by(QuizAttempt.timestamp.desc()).all()
+    logging.info("[QUIZ HISTORY] Found %s attempts", len(attempts))
     
     # Calculate statistics
     total_attempts = len(attempts)
@@ -437,10 +423,10 @@ async def get_user_quiz_history(user_id: str, db: Session = Depends(get_db)) -> 
             "source_type": attempt.source_type,
             "ai_feedback": attempt.ai_feedback,
         })
-    logging.warning(f"[QUIZ HISTORY] Returning {len(attempts_with_topics)} attempts for user_id: {user_id}")
+    logging.info("[QUIZ HISTORY] Returning %s attempts", len(attempts_with_topics))
     return JSONResponse(
         content={
-            "user_id": user_id,
+            "user_id": None,
             "attempts": attempts_with_topics,
             "total_attempts": total_attempts,
             "average_score": round(average_score, 2),
@@ -528,59 +514,30 @@ async def get_quiz_statistics(topic_id: int, db: Session = Depends(get_db)) -> J
     )
 
 
+@router.get("/analytics", tags=["Analytics"])
 @router.get("/user-analytics/{user_id}", tags=["Analytics"])
-async def get_user_analytics(user_id: str, db: Session = Depends(get_db)) -> JSONResponse:
-    """Get comprehensive analytics for a specific user"""
-    logging.warning(f"[ANALYTICS] Fetching analytics for user_id: {user_id}")
-    
-    # Check if user exists, if not create them
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user:
-        logging.warning(f"[ANALYTICS] User not found, creating new user: {user_id}")
-        user = User(
-            id=user_id,
-            email=f"user_{user_id}@example.com",  # Placeholder email
-            firebase_uid=user_id,  # Store the Firebase UID
-            is_active=True,
-            created_at=datetime.datetime.now(),
-            updated_at=datetime.datetime.now()
-        )
-        db.add(user)
-        db.commit()
-        db.refresh(user)
+async def get_user_analytics(user_id: str | None = None, db: Session = Depends(get_db)) -> JSONResponse:
+    """Get analytics for the whole tenant (single-tenant: ignores user_id)."""
+    _ = user_id
+    logging.info("[ANALYTICS] Fetching analytics (single-tenant)")
     
     # Gather resource usage stats regardless of attempts
-    total_projects = (
-        db.query(StudentProject)
-        .filter(StudentProject.user_id == user_id)
-        .count()
-    )
+    total_projects = db.query(StudentProject).count()
     total_uploaded_pdfs = (
         db.query(StudentProjectContent)
-        .join(
-            StudentProject,
-            StudentProjectContent.project_id == StudentProject.id,
-        )
-        .filter(
-            StudentProject.user_id == user_id,
-            StudentProjectContent.content_type == "pdf",
-        )
+        .filter(StudentProjectContent.content_type == "pdf")
         .count()
     )
-    total_flashcard_topics = (
-        db.query(FlashcardTopic)
-        .filter(FlashcardTopic.created_by_user_id == user_id)
-        .count()
-    )
+    total_flashcard_topics = db.query(FlashcardTopic).count()
 
-    # Get all attempts for the user
-    attempts = db.query(QuizAttempt).filter(QuizAttempt.user_id == user_id).order_by(QuizAttempt.timestamp.desc()).all()
-    logging.warning(f"[ANALYTICS] Found {len(attempts)} attempts for user_id: {user_id}")
+    # Get all attempts
+    attempts = db.query(QuizAttempt).order_by(QuizAttempt.timestamp.desc()).all()
+    logging.info("[ANALYTICS] Found %s attempts", len(attempts))
     
     if not attempts:
         return JSONResponse(
             content={
-                "user_id": user_id,
+                "user_id": None,
                 "total_quizzes": 0,
                 "average_score": 0,
                 "best_score": 0,
@@ -713,10 +670,10 @@ async def get_user_analytics(user_id: str, db: Session = Depends(get_db)) -> JSO
     
     # Scores are already in chronological order (oldest to newest) for trend analysis
     
-    logging.warning(f"[ANALYTICS] Returning analytics for user_id: {user_id}")
+    logging.info("[ANALYTICS] Returning analytics")
     return JSONResponse(
         content={
-            "user_id": user_id,
+            "user_id": None,
             "total_quizzes": total_quizzes,
             "average_score": round(average_score, 2),
             "best_score": round(best_score, 2),

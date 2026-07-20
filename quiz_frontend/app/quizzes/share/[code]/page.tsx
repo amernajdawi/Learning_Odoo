@@ -15,30 +15,17 @@ import { CheckCircle, XCircle, Clock } from 'lucide-react';
 function SharedQuizContent() {
   const params = useParams();
   const router = useRouter();
-  const { user } = useAuth();
+  useAuth(); // keep guest session warm for shared-quiz API calls
   const shareCode = params.code as string;
-  
-  // Automatically set participant name from user data
-  const [participantName, setParticipantName] = useState(() => {
-    if (user?.first_name || user?.last_name) {
-      return [user.first_name, user.last_name].filter(Boolean).join(' ').trim();
-    }
-    return 'Guest';
-  });
+
+  // No account identity in no-login mode
+  const [participantName] = useState('Guest');
   const [answers, setAnswers] = useState<number[]>([]);
   const [currentQuestion, setCurrentQuestion] = useState(0);
   const [startTime] = useState(Date.now());
   const [timeElapsed, setTimeElapsed] = useState(0);
   const [submitted, setSubmitted] = useState(false);
   const [result, setResult] = useState<any>(null);
-
-  // Update participant name when user data becomes available
-  useEffect(() => {
-    const name = user?.first_name || user?.last_name
-      ? [user.first_name, user.last_name].filter(Boolean).join(' ').trim()
-      : 'Guest';
-    setParticipantName(name);
-  }, [user]);
 
   const { data: quiz, isLoading, error } = useQuery({
     queryKey: ['shared-quiz', shareCode],

@@ -14,13 +14,13 @@ export const attemptApi = {
     return response.data;
   },
 
-  getUserHistory: async (userId: string): Promise<UserQuizHistory> => {
-    const response = await apiClient.get(`/user-quiz-history/${userId}`);
+  getUserHistory: async (_userId?: string): Promise<UserQuizHistory> => {
+    const response = await apiClient.get('/quiz-history');
     return response.data;
   },
 
-  getUserAnalytics: async (userId: string): Promise<UserAnalytics> => {
-    const response = await apiClient.get(`/user-analytics/${userId}`);
+  getUserAnalytics: async (_userId?: string): Promise<UserAnalytics> => {
+    const response = await apiClient.get('/analytics');
     return response.data;
   },
 

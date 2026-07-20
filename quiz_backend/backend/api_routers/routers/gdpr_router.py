@@ -51,7 +51,7 @@ logger = logging.getLogger(__name__)
 
 @router.get("/gdpr/data-access", tags=["GDPR"])
 async def get_data_access(
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db)
 ) -> JSONResponse:
     """
@@ -59,7 +59,7 @@ async def get_data_access(
     
     Returns all personal data held about the user.
     """
-    user_id = current_user.id
+    user_id = current_user.id if current_user else None
     
     try:
         # Get user basic data
@@ -261,7 +261,7 @@ async def get_data_access(
 @router.put("/gdpr/data-rectification", tags=["GDPR"])
 async def update_data_rectification(
     update_data: Dict[str, Any],
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db)
 ) -> JSONResponse:
     """
@@ -269,7 +269,7 @@ async def update_data_rectification(
     
     Allows user to correct inaccurate personal data.
     """
-    user_id = current_user.id
+    user_id = current_user.id if current_user else None
     
     try:
         user = db.query(UserModel).filter(UserModel.id == user_id).first()
@@ -326,7 +326,7 @@ async def update_data_rectification(
 @router.post("/gdpr/data-export", tags=["GDPR"])
 async def export_data_portability(
     format: str = "json",
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db)
 ) -> Response:
     """
@@ -334,11 +334,11 @@ async def export_data_portability(
     
     Exports user data in a machine-readable format (JSON or CSV).
     """
-    user_id = current_user.id
+    user_id = current_user.id if current_user else None
     
     try:
         # Get all user data by calling the data access endpoint logic directly
-        user_id = current_user.id
+        user_id = current_user.id if current_user else None
         user = db.query(UserModel).filter(UserModel.id == user_id).first()
         if not user:
             raise HTTPException(status_code=404, detail="User not found")
@@ -417,7 +417,7 @@ async def export_data_portability(
 
 @router.delete("/gdpr/data-erasure", tags=["GDPR"])
 async def delete_data_erasure(
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db)
 ) -> JSONResponse:
     """
@@ -427,12 +427,19 @@ async def delete_data_erasure(
     
     Note: Some data may be retained if required by law (e.g., financial records).
     """
-    user_id = current_user.id
+    user_id = current_user.id if current_user else None
     
     try:
         user = db.query(UserModel).filter(UserModel.id == user_id).first()
         if not user:
             raise HTTPException(status_code=404, detail="User not found")
+
+        # Single-tenant / anonymous: nothing to erase
+        if current_user is None:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="No user account to erase in single-tenant mode.",
+            )
         
         logger.warning(f"[GDPR] Data erasure request for user {user_id}")
         
@@ -577,7 +584,7 @@ async def delete_data_erasure(
 @router.post("/gdpr/processing-restriction", tags=["GDPR"])
 async def restrict_processing(
     restriction_reason: str,
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db)
 ) -> JSONResponse:
     """
@@ -585,7 +592,7 @@ async def restrict_processing(
     
     Temporarily restricts processing of user data while dispute is resolved.
     """
-    user_id = current_user.id
+    user_id = current_user.id if current_user else None
     
     try:
         user = db.query(UserModel).filter(UserModel.id == user_id).first()
@@ -627,7 +634,7 @@ async def restrict_processing(
 async def object_to_processing(
     objection_reason: str,
     processing_purpose: Optional[str] = None,
-    current_user: UserModel = Depends(get_current_user_dependency),
+    current_user: Optional[UserModel] = Depends(get_current_user_dependency),
     db: Session = Depends(get_db)
 ) -> JSONResponse:
     """
@@ -635,7 +642,7 @@ async def object_to_processing(
     
     Allows user to object to processing of their personal data.
     """
-    user_id = current_user.id
+    user_id = current_user.id if current_user else None
     
     try:
         # Log the objection
