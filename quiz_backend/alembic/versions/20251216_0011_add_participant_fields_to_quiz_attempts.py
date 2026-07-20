@@ -19,15 +19,30 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    # Add new participant fields to quiz_attempts table
-    op.add_column('quiz_attempts', sa.Column('participant_first_name', sa.String(), nullable=True))
-    op.add_column('quiz_attempts', sa.Column('participant_last_name', sa.String(), nullable=True))
-    op.add_column('quiz_attempts', sa.Column('participant_email', sa.String(), nullable=True))
+    bind = op.get_bind()
+    inspector = sa.inspect(bind)
+    if "quiz_attempts" not in inspector.get_table_names():
+        return
+
+    columns = {col["name"] for col in inspector.get_columns("quiz_attempts")}
+    if "participant_first_name" not in columns:
+        op.add_column("quiz_attempts", sa.Column("participant_first_name", sa.String(), nullable=True))
+    if "participant_last_name" not in columns:
+        op.add_column("quiz_attempts", sa.Column("participant_last_name", sa.String(), nullable=True))
+    if "participant_email" not in columns:
+        op.add_column("quiz_attempts", sa.Column("participant_email", sa.String(), nullable=True))
 
 
 def downgrade() -> None:
-    # Remove the columns if rolling back
-    op.drop_column('quiz_attempts', 'participant_email')
-    op.drop_column('quiz_attempts', 'participant_last_name')
-    op.drop_column('quiz_attempts', 'participant_first_name')
+    bind = op.get_bind()
+    inspector = sa.inspect(bind)
+    if "quiz_attempts" not in inspector.get_table_names():
+        return
 
+    columns = {col["name"] for col in inspector.get_columns("quiz_attempts")}
+    if "participant_email" in columns:
+        op.drop_column("quiz_attempts", "participant_email")
+    if "participant_last_name" in columns:
+        op.drop_column("quiz_attempts", "participant_last_name")
+    if "participant_first_name" in columns:
+        op.drop_column("quiz_attempts", "participant_first_name")

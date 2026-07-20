@@ -17,9 +17,20 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.add_column("quiz_attempts", sa.Column("ai_feedback", sa.Text(), nullable=True))
+    bind = op.get_bind()
+    inspector = sa.inspect(bind)
+    if "quiz_attempts" not in inspector.get_table_names():
+        return
+    columns = {col["name"] for col in inspector.get_columns("quiz_attempts")}
+    if "ai_feedback" not in columns:
+        op.add_column("quiz_attempts", sa.Column("ai_feedback", sa.Text(), nullable=True))
 
 
 def downgrade() -> None:
-    op.drop_column("quiz_attempts", "ai_feedback")
-
+    bind = op.get_bind()
+    inspector = sa.inspect(bind)
+    if "quiz_attempts" not in inspector.get_table_names():
+        return
+    columns = {col["name"] for col in inspector.get_columns("quiz_attempts")}
+    if "ai_feedback" in columns:
+        op.drop_column("quiz_attempts", "ai_feedback")
