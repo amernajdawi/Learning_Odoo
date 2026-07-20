@@ -17,8 +17,10 @@ if touch /app/data/.test_write 2>/dev/null; then
     echo "✅ Data directory is writable: /app/data"
     chmod 777 /app/data 2>/dev/null || true
     # Default DATABASE_URL to the volume-backed path if not already set
+    # Absolute SQLite paths need FOUR slashes: sqlite:////absolute/path
+    # (sqlite:///app/... is treated as relative "app/..." and fails on Railway)
     if [ -z "$DATABASE_URL" ]; then
-        export DATABASE_URL="sqlite:///app/data/quiz_database.db"
+        export DATABASE_URL="sqlite:////app/data/quiz_database.db"
         echo "ℹ️  DATABASE_URL not set. Defaulting to $DATABASE_URL"
     fi
 else
