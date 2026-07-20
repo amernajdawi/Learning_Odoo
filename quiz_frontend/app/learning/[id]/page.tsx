@@ -67,10 +67,11 @@ function LearningSessionContent() {
     languageRef.current = language;
   }, [language]);
 
-  const { data: session, isLoading } = useQuery({
+  const { data: session, isLoading, isError, error: sessionQueryError } = useQuery({
     queryKey: ['learning-session', sessionId],
     queryFn: () => learningApi.getSession(sessionId),
     enabled: Number.isFinite(sessionId),
+    retry: false,
   });
 
   const { data: health } = useQuery({
@@ -78,6 +79,12 @@ function LearningSessionContent() {
     queryFn: learningApi.getHealth,
     retry: 1,
   });
+
+  useEffect(() => {
+    if (isError && sessionQueryError instanceof Error) {
+      setError(sessionQueryError.message || 'Learning session not found');
+    }
+  }, [isError, sessionQueryError]);
 
   useEffect(() => {
     if (session?.messages) {
@@ -199,6 +206,30 @@ function LearningSessionContent() {
     return (
       <Layout>
         <Alert type="error">Invalid session</Alert>
+      </Layout>
+    );
+  }
+
+  if (isError) {
+    return (
+      <Layout>
+        <div className="px-4 py-10 max-w-lg mx-auto space-y-4">
+          <Alert type="error">
+            {sessionQueryError instanceof Error
+              ? sessionQueryError.message
+              : 'Learning session not found'}
+          </Alert>
+          <p className="text-sm text-[#596078]">
+            This session may have been cleared after a redeploy. Create a new one from Learning.
+          </p>
+          <Link
+            href="/learning"
+            className="inline-flex items-center text-sm font-medium text-[#2756c7] hover:text-[#1e439d]"
+          >
+            <ArrowLeft className="w-4 h-4 mr-2" />
+            Back to Learning
+          </Link>
+        </div>
       </Layout>
     );
   }
